@@ -272,6 +272,7 @@ class InstallAppOperationContext: PipelineOperationContext
     var userCustomizedEntitlements: Set<String> = []
     var isStoreUpdate: Bool = false
     var usesRunningStoreBundle: Bool = false
+    var recoveryUpdateCaptured: Bool = false
     var targetsRunningStore: Bool {
         CombinedAppDistribution.isSelfIdentifier(
             targetBundleIdentifier, base: StoreApp.altstoreAppID, running: Bundle.Info.activeBundleIdentifier

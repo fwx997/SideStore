@@ -2,11 +2,13 @@ import Foundation
 
 final class TestBundle {
     let fileURL = URL(fileURLWithPath: "/verified/Payload/LiveContainer.app")
+    let buildVersion: String? = "20261128.84"
 }
 
 final class InstallAppOperationContext: @unchecked Sendable {
     var targetsRunningStore = true
     var shouldUseRunningStoreBundle = false
+    var recoveryUpdateCaptured = false
     var ipaURL: URL? = URL(fileURLWithPath: "/verified/App.ipa")
     var targetAppBundle: TestBundle? = TestBundle()
 }
@@ -26,8 +28,9 @@ final class FakeHostRecovery: NSObject {
         return !fail
     }
 
-    @objc(saveAutomaticallyWithCompletion:)
-    static func save(_ completion: @convention(block) (NSError?) -> Void) {
+    @objc(saveAutomaticallyForBuild:completion:)
+    static func save(_ build: NSString, completion: @convention(block) (NSError?) -> Void) {
+        precondition(build == "20261128.84")
         saves += 1
         completion(fail ? NSError(domain: "fixture", code: 2) : nil)
     }
@@ -55,7 +58,8 @@ final class FakeHostRecovery: NSObject {
         FakeHostRecovery.fail = true
         CombinedRecoveryBackup.captureVerifiedUpdate(context)
         await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
-        precondition(FakeHostRecovery.captures == 2 && FakeHostRecovery.saves == 2)
+        precondition(FakeHostRecovery.captures == 2 && FakeHostRecovery.saves == 1)
+        precondition(!context.recoveryUpdateCaptured)
         print("Only self updates call the bridge; backup failures do not abort installation.")
     }
 }

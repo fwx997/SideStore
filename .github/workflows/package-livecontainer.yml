@@ -141,6 +141,7 @@ jobs:
         run: |
           python3 .github/tests/test_background_refresh.py --require-swift -v
           python3 -m unittest discover -s .github/tests -p test_companion_switch.py -v
+            python3 -m unittest discover -s .github/tests -p test_recovery_backup.py -v
           python3 -m unittest discover -s .github/tests -p test_sideinstaller_shortcuts.py -v
           python3 -m unittest discover -s .github/tests -p test_sideinstaller_intents.py -v
       - name: Reuse exact verified application artifacts
