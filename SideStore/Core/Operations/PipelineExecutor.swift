@@ -98,6 +98,7 @@ final class PipelineExecutor: @unchecked Sendable {
                 loggerType = VerifyAppOperation.self
                 let step = try VerifyAppOperation(permissionsMode: permissionsMode, context: context)
                 result = try await step.execute(parentProgress: progress)
+                CombinedRecoveryBackup.captureVerifiedUpdate(context)
                 return nil
                 
             case .cacheApp:

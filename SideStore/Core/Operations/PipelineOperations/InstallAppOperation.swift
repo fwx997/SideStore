@@ -58,6 +58,9 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
         
         self.setProgress(10)
         let authTeam = try await AuthManager.shared.getAuthenticatedTeam()
+        // Replacing the running host can terminate it before completion callbacks.
+        // Save its already-verified download while this process is still alive.
+        await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
         do {
             let installedApp = try await installApp(
                 in: backgroundContext,

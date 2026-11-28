@@ -1,0 +1,61 @@
+import Foundation
+
+final class TestBundle {
+    let fileURL = URL(fileURLWithPath: "/verified/Payload/LiveContainer.app")
+}
+
+final class InstallAppOperationContext: @unchecked Sendable {
+    var targetsRunningStore = true
+    var shouldUseRunningStoreBundle = false
+    var ipaURL: URL? = URL(fileURLWithPath: "/verified/App.ipa")
+    var targetAppBundle: TestBundle? = TestBundle()
+}
+
+@objc(LCRecoveryBackup)
+final class FakeHostRecovery: NSObject {
+    nonisolated(unsafe) static var captures = 0
+    nonisolated(unsafe) static var saves = 0
+    nonisolated(unsafe) static var fail = false
+
+    @objc(captureIPA:bundleURL:error:)
+    static func capture(_ ipa: NSURL, bundle: NSURL, error: AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool {
+        precondition(ipa.path == "/verified/App.ipa")
+        precondition(bundle.path == "/verified/Payload/LiveContainer.app")
+        captures += 1
+        if fail { error?.pointee = NSError(domain: "fixture", code: 1) }
+        return !fail
+    }
+
+    @objc(saveAutomaticallyWithCompletion:)
+    static func save(_ completion: @convention(block) (NSError?) -> Void) {
+        saves += 1
+        completion(fail ? NSError(domain: "fixture", code: 2) : nil)
+    }
+}
+
+@main struct Main {
+    static func main() async {
+        let context = InstallAppOperationContext()
+        context.targetsRunningStore = false
+        CombinedRecoveryBackup.captureVerifiedUpdate(context)
+        await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
+        context.targetsRunningStore = true
+        context.shouldUseRunningStoreBundle = true
+        CombinedRecoveryBackup.captureVerifiedUpdate(context)
+        await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
+        context.shouldUseRunningStoreBundle = false
+        context.ipaURL = nil
+        CombinedRecoveryBackup.captureVerifiedUpdate(context)
+        await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
+        precondition(FakeHostRecovery.captures == 0 && FakeHostRecovery.saves == 0)
+        context.ipaURL = URL(fileURLWithPath: "/verified/App.ipa")
+        CombinedRecoveryBackup.captureVerifiedUpdate(context)
+        await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
+        precondition(FakeHostRecovery.captures == 1 && FakeHostRecovery.saves == 1)
+        FakeHostRecovery.fail = true
+        CombinedRecoveryBackup.captureVerifiedUpdate(context)
+        await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
+        precondition(FakeHostRecovery.captures == 2 && FakeHostRecovery.saves == 2)
+        print("Only self updates call the bridge; backup failures do not abort installation.")
+    }
+}

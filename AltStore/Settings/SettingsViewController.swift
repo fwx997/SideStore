@@ -94,9 +94,9 @@ extension SettingsViewController
             if !UserDefaults.standard.useOnDeviceAnisette {
                 rows.append(.anisetteServers)
             }
+            rows.append(contentsOf: [.connectionConfig, .vpnAutoOpen])
+            if CombinedUpdateSourceSettings.defaultURL != nil { rows.append(.combinedUpdates) }
             rows.append(contentsOf: [
-                .connectionConfig,
-                .vpnAutoOpen,
                 .networkDiscovery,
                 .developerServices,
                 .profileManagement,
@@ -104,7 +104,6 @@ extension SettingsViewController
                 .backupAndRestore,
                 .userCustomizations
             ])
-            if CombinedUpdateSourceSettings.defaultURL != nil { rows.append(.combinedUpdates) }
             return rows
         }
     }
@@ -1075,13 +1074,25 @@ extension SettingsViewController
         cell.backgroundColor = .clear
         cell.contentView.backgroundColor = .clear
         cell.backgroundConfiguration = .clear()
-        cell.textLabel?.text = NSLocalizedString(title, comment: "")
-        cell.textLabel?.textColor = .white
-        cell.textLabel?.font = .boldSystemFont(ofSize: 17)
         cell.layoutMargins = UIEdgeInsets(top: 8, left: 30, bottom: 8, right: 30)
-        let chevron = UIImageView(image: UIImage(systemName: "chevron.right"))
+        let label = UILabel()
+        label.text = NSLocalizedString(title, comment: "")
+        label.textColor = .white
+        label.font = .boldSystemFont(ofSize: 17)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        let chevron = UIImageView(image: UIImage(systemName: "chevron.right",
+            withConfiguration: UIImage.SymbolConfiguration(scale: .large)))
         chevron.tintColor = .white
-        cell.accessoryView = chevron
+        chevron.translatesAutoresizingMaskIntoConstraints = false
+        cell.contentView.addSubview(label)
+        cell.contentView.addSubview(chevron)
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.leadingAnchor),
+            label.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor),
+            label.trailingAnchor.constraint(lessThanOrEqualTo: chevron.leadingAnchor, constant: -12),
+            chevron.trailingAnchor.constraint(equalTo: cell.contentView.layoutMarginsGuide.trailingAnchor),
+            chevron.centerYAnchor.constraint(equalTo: cell.contentView.centerYAnchor)
+        ])
         return cell
     }
     
