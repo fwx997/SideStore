@@ -43,6 +43,7 @@ class CombinedDownloadCacheTests(unittest.TestCase):
     def test_cloud_sync_waits_without_server_fallback(self): self.scenario("cloud-pending")
     def test_unreadable_cloud_folder_does_not_download(self): self.scenario("cloud-error")
     def test_genuine_miss_downloads_once(self): self.scenario("miss")
+    def test_old_shared_package_does_not_block_a_new_download(self): self.scenario("old-package")
     def test_cancel_during_lookup_never_downloads(self): self.scenario("cancel")
     def test_unrelated_apps_and_local_imports_keep_their_routes(self): self.scenario("other-routes")
 

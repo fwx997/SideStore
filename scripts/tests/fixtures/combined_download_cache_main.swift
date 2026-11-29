@@ -93,8 +93,10 @@ final class HostCache: NSObject {
         }
         let candidate = [Fixture.durable, Fixture.shared].first { FileManager.default.fileExists(atPath: $0.path) }
         guard let candidate else { completion(nil, nil); return }
-        precondition(hash as String == Fixture.hash)
         do {
+            let bytes = try Data(contentsOf: candidate)
+            let actual = SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
+            guard actual == hash as String else { completion(nil, nil); return }
             try FileManager.default.copyItem(at: candidate, to: destination as URL)
             completion(destination, nil)
         } catch { completion(nil, error as NSError) }
@@ -168,6 +170,13 @@ func makeShared() throws {
             precondition(operation.requests == 1 && HostCache.events == ["retain", "unpack"])
             precondition(FileManager.default.fileExists(atPath: operation.context.recoveryPackageURL!.path))
             precondition(!FileManager.default.fileExists(atPath: operation.context.temporaryDirectory.appendingPathComponent("network.tmp").path))
+        case "old-package":
+            try makeShared()
+            let previous = Data("previous update ZIP".utf8)
+            try previous.write(to: Fixture.shared)
+            _ = try await operation.downloadIPA(from: Fixture.remote)
+            precondition(operation.requests == 1 && HostCache.lookups == 1)
+            precondition((try? Data(contentsOf: Fixture.shared)) == previous, "Reading an old saved package does not delete it")
         case "cancel":
             HostCache.cancel = { operation.isCancelled = true }
             do { _ = try await operation.downloadIPA(from: Fixture.remote); preconditionFailure() }
