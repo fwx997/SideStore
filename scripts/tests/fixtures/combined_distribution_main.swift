@@ -203,12 +203,13 @@ struct CertificateHarness {
     }
 
     static func metadata() {
-        let source: [String: Any] = ["LCEmbeddedApps": ["SideStore", "SideInstaller"], "CFBundleVersion": "42", "LCCombinedUpdateURL": "https://example.invalid/new.ipa"]
-        let old: [String: Any] = ["LCEmbeddedApps": ["SideStore"], "CFBundleVersion": "1", "CFBundleDisplayName": "My App", "LCCombinedUpdateURL": "https://example.invalid/old.ipa"]
+        let source: [String: Any] = ["LCEmbeddedApps": ["SideStore", "SideInstaller"], "CFBundleVersion": "42", "LCCombinedUpdateURL": "https://example.invalid/new.ipa", "LCRecoveryPackageRevision": "github-new"]
+        let old: [String: Any] = ["LCEmbeddedApps": ["SideStore"], "CFBundleVersion": "1", "CFBundleDisplayName": "My App", "LCCombinedUpdateURL": "https://example.invalid/old.ipa", "LCRecoveryPackageRevision": "github-old"]
         let merged = CombinedAppDistribution.preservingDistributionInfo(old, original: source)
         expect(merged["CFBundleVersion"] as? String == "42", "old cached build must not override")
         expect(merged["CFBundleDisplayName"] as? String == "My App", "user name survives")
         expect(merged["LCEmbeddedApps"] as? [String] == ["SideStore", "SideInstaller"], "companions survive")
+        expect(merged["LCRecoveryPackageRevision"] as? String == "github-new", "same-version cache identity survives custom Info.plist signing")
     }
 
     static func backgroundIdentifiers() {

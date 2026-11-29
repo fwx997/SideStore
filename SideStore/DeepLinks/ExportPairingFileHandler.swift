@@ -36,7 +36,6 @@ public enum ExportPairingFileHandler {
         let urlStr = "\(urlname)://pairingFile?data=$(BASE64_PAIRING)"
         let finished = urlStr.replacingOccurrences(of: "$(BASE64_PAIRING)", with: encodedCert, options: .literal, range: nil)
 
-        debugLog("[ExportPairingFileHandler] Opening callback URL: \(finished)")
         guard let callbackUrl = URL(string: finished) else {
             debugLog("[ExportPairingFileHandler] Failed to initialize callback URL")
             if let topVC = UIApplication.shared.topViewController() {
@@ -45,6 +44,8 @@ public enum ExportPairingFileHandler {
             }
             return
         }
-        UIApplication.shared.open(callbackUrl)
+        UIApplication.shared.open(callbackUrl, options: [:]) { opened in
+            debugLog("[ExportPairingFileHandler] Pairing callback opened: \(opened)")
+        }
     }
 }

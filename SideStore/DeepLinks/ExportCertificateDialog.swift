@@ -44,8 +44,9 @@ public enum ExportCertificateDialog {
                 return
             }
             
-            debugLog("[ExportCertificateDialog] Opening certificate callback URL: \(callbackURL.absoluteString)")
-            UIApplication.shared.open(callbackURL)
+            UIApplication.shared.open(callbackURL, options: [:]) { opened in
+                debugLog("[ExportCertificateDialog] Certificate callback opened: \(opened)")
+            }
         }
         
         alert.addAction(exportAction)

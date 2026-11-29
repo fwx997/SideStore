@@ -228,6 +228,10 @@ extension UIBarButtonItem: _ActivityIndicating, ActivityIndicating {
     }
     
     func startIndicatingActivity() {
+        if let toolbar = self.customView as? SSCompanionToolbarView {
+            toolbar.showActivityIndicator(activityIndicatingHelper.activityIndicatorView)
+            return
+        }
         let customView = UIView()
         customView.translatesAutoresizingMaskIntoConstraints = false
         
@@ -249,6 +253,10 @@ extension UIBarButtonItem: _ActivityIndicating, ActivityIndicating {
     }
     
     func stopIndicatingActivity() {
+        if let toolbar = self.customView as? SSCompanionToolbarView {
+            toolbar.showActivityIndicator(nil)
+            return
+        }
         let enabled = activityIndicatingHelper.userInfo["enabled"] as? Bool ?? true
         self.isEnabled = enabled
         

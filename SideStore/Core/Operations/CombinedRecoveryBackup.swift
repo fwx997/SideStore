@@ -41,19 +41,21 @@ enum CombinedRecoveryBackup {
     static func saveBeforeSelfReplacement(_ context: InstallAppOperationContext) async {
         guard context.targetsRunningStore, !context.shouldUseRunningStoreBundle,
               context.recoveryUpdateCaptured, context.ipaURL != nil,
-              let build = context.targetAppBundle?.buildVersion else { return }
-        let selector = NSSelectorFromString("saveAutomaticallyForBuild:completion:")
+              let bundle = context.targetAppBundle, let build = bundle.buildVersion,
+              let info = NSDictionary(contentsOf: bundle.fileURL.appendingPathComponent("Info.plist")),
+              let revision = info["LCRecoveryPackageRevision"] as? String, !revision.isEmpty else { return }
+        let selector = NSSelectorFromString("saveAutomaticallyForBuild:packageRevision:completion:")
         guard let bridge = NSClassFromString("LCRecoveryBackup"),
               let method = class_getClassMethod(bridge, selector) else { return }
         typealias Completion = @convention(block) (NSError?) -> Void
-        typealias Save = @convention(c) (AnyClass, Selector, NSString, Completion) -> Void
+        typealias Save = @convention(c) (AnyClass, Selector, NSString, NSString, Completion) -> Void
         let save = unsafeBitCast(method_getImplementation(method), to: Save.self)
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let completion: Completion = { error in
                 if let error { NSLog("[RecoveryBackup] Automatic backup was not completed: %@", error.localizedDescription) }
                 continuation.resume()
             }
-            save(bridge, selector, build as NSString, completion)
+            save(bridge, selector, build as NSString, revision as NSString, completion)
         }
     }
 }

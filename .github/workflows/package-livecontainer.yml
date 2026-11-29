@@ -15,6 +15,11 @@ on:
         description: HTTPS download URL for future complete three-app updates
         required: true
         type: string
+      build_number:
+        description: Optional exact host build number for a deliberately replaced test build
+        required: false
+        default: ''
+        type: string
       shortcut_records:
         description: Optional public iCloud shortcut record IDs to preserve and update, separated by commas
         required: false
@@ -141,7 +146,8 @@ jobs:
         run: |
           python3 .github/tests/test_background_refresh.py --require-swift -v
           python3 -m unittest discover -s .github/tests -p test_companion_switch.py -v
-            python3 -m unittest discover -s .github/tests -p test_recovery_backup.py -v
+          python3 -m unittest discover -s .github/tests -p test_recovery_backup.py -v
+          python3 -m unittest discover -s .github/tests -p test_download_transfer.py -v
           python3 -m unittest discover -s .github/tests -p test_sideinstaller_shortcuts.py -v
           python3 -m unittest discover -s .github/tests -p test_sideinstaller_intents.py -v
       - name: Reuse exact verified application artifacts
@@ -208,14 +214,16 @@ jobs:
       - name: Archive LiveContainer
         id: archive_host
         working-directory: LiveContainer-build
+        env:
+          REQUESTED_BUILD_NUMBER: ${{ inputs.build_number }}
         run: |
           set -o pipefail
           if [ -f .github/prepare_dependencies.sh ]; then
             sh .github/prepare_dependencies.sh
           fi
-          BUILD_NUMBER="$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
+          BUILD_NUMBER="${REQUESTED_BUILD_NUMBER:-$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER}"
           echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
-          python3 .github/configure_combined_build.py --build-number "$BUILD_NUMBER"
+          python3 .github/configure_combined_build.py --build-number "$BUILD_NUMBER" --package-revision "github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           xcodebuild archive -archivePath archive -scheme LiveContainer -project LiveContainer.xcodeproj -sdk iphoneos -arch arm64 -configuration Release 2>&1 | tee build.log | xcbeautify --renderer github-actions
       - name: Package all three applications
         working-directory: LiveContainer-build

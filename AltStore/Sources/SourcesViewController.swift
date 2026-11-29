@@ -42,6 +42,7 @@ final class SourcesViewController: UICollectionViewController
     override func viewDidLoad()
     {
         super.viewDidLoad()
+        SSCompanionToolbar.configure(navigationItem.leftBarButtonItem)
         
         // Ensure large titles
         #if !os(tvOS)

@@ -11,7 +11,7 @@ enum CombinedAppDistribution {
     static let protectedInfoKeys: Set<String> = [
         embeddedAppsKey, updateURLKey, sourceURLKey, receiptKey, "CFBundleVersion", "CFBundleShortVersionString",
         "BGTaskSchedulerPermittedIdentifiers", "CFBundleURLTypes", "UIBackgroundModes", "NSSupportsLiveActivities",
-        "LCSideInstallerShortcutsVersion", "LCRecoveryBootstrapSHA256", "LCRecoveryFormatVersion"
+        "LCSideInstallerShortcutsVersion", "LCRecoveryBootstrapSHA256", "LCRecoveryFormatVersion", "LCRecoveryPackageRevision"
     ]
 
     static func isSelfIdentifier(_ identifier: String, base: String, running: String) -> Bool {

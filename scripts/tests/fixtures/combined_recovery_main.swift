@@ -1,7 +1,8 @@
 import Foundation
 
 final class TestBundle {
-    let fileURL = URL(fileURLWithPath: "/verified/Payload/LiveContainer.app")
+    static let directory = FileManager.default.temporaryDirectory.appendingPathComponent("recovery-bridge-" + UUID().uuidString)
+    let fileURL = TestBundle.directory.appendingPathComponent("Payload/LiveContainer.app")
     let buildVersion: String? = "20261128.84"
 }
 
@@ -30,15 +31,16 @@ final class FakeHostRecovery: NSObject {
     @objc(capturePackage:bundleURL:error:)
     static func capture(_ zip: NSURL, bundle: NSURL, error: AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool {
         precondition(zip.path == "/verified/Complete.zip")
-        precondition(bundle.path == "/verified/Payload/LiveContainer.app")
+        precondition(bundle.path == TestBundle().fileURL.path)
         captures += 1
         if fail { error?.pointee = NSError(domain: "fixture", code: 1) }
         return !fail
     }
 
-    @objc(saveAutomaticallyForBuild:completion:)
-    static func save(_ build: NSString, completion: @convention(block) (NSError?) -> Void) {
+    @objc(saveAutomaticallyForBuild:packageRevision:completion:)
+    static func save(_ build: NSString, packageRevision: NSString, completion: @convention(block) (NSError?) -> Void) {
         precondition(build == "20261128.84")
+        precondition(packageRevision == "fixture-current-package")
         saves += 1
         completion(fail ? NSError(domain: "fixture", code: 2) : nil)
     }
@@ -46,6 +48,11 @@ final class FakeHostRecovery: NSObject {
 
 @main struct Main {
     static func main() async {
+        try! FileManager.default.createDirectory(at: TestBundle().fileURL, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: TestBundle.directory) }
+        let info = TestBundle().fileURL.appendingPathComponent("Info.plist")
+        try! PropertyListSerialization.data(fromPropertyList: ["LCRecoveryPackageRevision": "fixture-current-package"],
+            format: .xml, options: 0).write(to: info)
         let context = InstallAppOperationContext()
         let output = try! CombinedRecoveryBackup.preparePackage(context.recoveryPackageURL!, destination: URL(fileURLWithPath: "/verified"))
         precondition(output.path == "/verified/App.ipa")
@@ -70,6 +77,11 @@ final class FakeHostRecovery: NSObject {
         CombinedRecoveryBackup.captureVerifiedUpdate(context)
         await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
         precondition(FakeHostRecovery.captures == 1 && FakeHostRecovery.saves == 1)
+        try! PropertyListSerialization.data(fromPropertyList: [:], format: .xml, options: 0).write(to: info)
+        await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
+        precondition(FakeHostRecovery.saves == 1, "Missing package identity cannot save an unrelated same-build cache")
+        try! PropertyListSerialization.data(fromPropertyList: ["LCRecoveryPackageRevision": "fixture-current-package"],
+            format: .xml, options: 0).write(to: info)
         FakeHostRecovery.fail = true
         do {
             _ = try CombinedRecoveryBackup.preparePackage(context.recoveryPackageURL!, destination: URL(fileURLWithPath: "/verified"))
