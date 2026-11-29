@@ -117,6 +117,22 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_reuse(git_failure=True)
 
+    def test_host_correction_reuses_a_verified_installer_chain(self):
+        steps = SS_STEPS | {"Reuse exact verified application artifacts"}
+        receipt, git_calls = self.run_reuse(steps=steps)
+        self.assertEqual(self.downloaded, [1, 2])
+        self.assertEqual(git_calls, 1)
+        self.assertIn("Reuse exact verified application artifacts", receipt["verified_steps"])
+        self.write_installer("e" * 40)
+        with self.assertRaisesRegex(ValueError, "different source revision"):
+            self.run_reuse(steps=steps)
+
+    def test_chained_reuse_requires_both_the_reuse_step_and_store_checks(self):
+        for steps in [SS_STEPS, {"Reuse exact verified application artifacts", "Build SideStore"}]:
+            with self.assertRaisesRegex(ValueError, "did not all pass"):
+                self.run_reuse(steps=steps)
+        self.assertEqual(self.downloaded, [])
+
 
 if __name__ == "__main__":
     unittest.main()

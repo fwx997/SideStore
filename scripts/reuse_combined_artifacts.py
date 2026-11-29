@@ -41,10 +41,16 @@ def main():
     run = api(base)
     jobs = api(base + "/jobs?per_page=100")["jobs"]
     steps = [step for job in jobs for step in job.get("steps", []) if step["conclusion"] == "success"]
+    succeeded = {step["name"] for step in steps}
     required = {"Test SideInstaller and siboot", "Build complete SideInstaller and Minis bootstrap"}
+    # A store-only build already verifies and republishes the exact installer
+    # artifact, including its source revision. Preserve that proven chain when
+    # correcting only the host; the IPA source check below still applies.
+    if not required.issubset(succeeded) and "Reuse exact verified application artifacts" in succeeded:
+        required = {"Reuse exact verified application artifacts"}
     if not rebuild_sidestore:
         required.update({"Test SideStore signing, recovery, and background refresh", "Build SideStore"})
-    if not required.issubset({step["name"] for step in steps}):
+    if not required.issubset(succeeded):
         raise ValueError("The reused application builds and native regressions did not all pass")
     artifacts = api(base + "/artifacts?per_page=100")["artifacts"]
     installer = next(item for item in artifacts if item["name"] == "SideInstaller-and-siboot")
