@@ -13,7 +13,9 @@ public extension Source
 {
 
     // @livecontainer
-    @objc dynamic static let altStoreSourceURL = AppConstants.Sources.sideStoreCommunitySourceURL
+    @objc dynamic static var altStoreSourceURL: URL {
+        CombinedUpdateSourceSettings.currentURL ?? AppConstants.Sources.sideStoreCommunitySourceURL
+    }
     static let altStoreGroupIdentifier = Bundle.Info.appbundleIdentifier
     
     // normalized url is the source identifier (or) p-key!

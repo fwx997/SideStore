@@ -35,6 +35,7 @@ final class TabBarController: UITabBarController
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.importApp(_:)), name: AppDelegate.importAppDeepLinkNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.presentSources(_:)), name: AppDelegate.addSourceDeepLinkNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.openErrorLog(_:)), name: ToastView.openErrorLogNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(TabBarController.openCombinedUpdate), name: CombinedUpdateNavigation.requested, object: nil)
     }
     
     override func viewDidLoad() 
@@ -55,6 +56,7 @@ final class TabBarController: UITabBarController
         debugLog("[TabBarController] viewDidAppear() — TabBarController is now visible")
         
         _viewDidAppear = true
+        openCombinedUpdate()
         
         if let (identifier, sender) = self.initialSegue
         {
@@ -98,6 +100,22 @@ extension TabBarController
 
 private extension TabBarController
 {
+    @objc func openCombinedUpdate() {
+        guard _viewDidAppear, CombinedUpdateNavigation.takeRequest() else { return }
+        self.selectedIndex = Tab.myApps.rawValue
+        (self.selectedViewController as? UINavigationController)?.popToRootViewController(animated: false)
+        Task {
+            do {
+                try await DatabaseManager.shared.start()
+                _ = try await AppManager.shared.fetchSources()
+            } catch {
+                let alert = UIAlertController(title: "无法检查三合一更新", message: error.localizedDescription, preferredStyle: .alert)
+                alert.addAction(UIAlertAction(title: "好", style: .default))
+                self.selectedViewController?.present(alert, animated: true)
+            }
+        }
+    }
+
     @objc func importApp(_ notification: Notification)
     {
         self.selectedIndex = Tab.myApps.rawValue

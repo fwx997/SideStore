@@ -268,6 +268,11 @@ final class AppManager: ObservableObject, @unchecked Sendable
     func fetchSources(completionHandler: @escaping (Result<(Set<Source>, NSManagedObjectContext), FetchSourcesError>) -> Void)
     {
         Task.detached(priority: .utility) {
+            do { try await CombinedUpdateSourceSettings.synchronizeFromHost() }
+            catch {
+                completionHandler(.failure(.init(error)))
+                return
+            }
             let managedObjectContext = DatabaseManager.shared.persistentContainer.newBackgroundContext()
             
             var sourceData = [(objectID: NSManagedObjectID, sourceURL: URL)]()

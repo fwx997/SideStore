@@ -29,6 +29,11 @@ class URLHandler {
         }
         
         switch host {
+        case "combined-update":
+            guard CombinedMaintenanceSettings.isAvailable else { return false }
+            CombinedUpdateNavigation.request()
+            return true
+
         case "cellular-refresh":
             // Consume stale callbacks too; they must never start a new signing operation.
             _ = SSCellularRefreshBridge.handleCallback(url)

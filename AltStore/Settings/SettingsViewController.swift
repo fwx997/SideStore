@@ -94,8 +94,11 @@ extension SettingsViewController
             if !UserDefaults.standard.useOnDeviceAnisette {
                 rows.append(.anisetteServers)
             }
-            rows.append(contentsOf: [.connectionConfig, .vpnAutoOpen])
-            if CombinedUpdateSourceSettings.defaultURL != nil { rows.append(.combinedUpdates) }
+            rows.append(.connectionConfig)
+            if !CombinedMaintenanceSettings.isAvailable {
+                rows.append(.vpnAutoOpen)
+                if CombinedUpdateSourceSettings.defaultURL != nil { rows.append(.combinedUpdates) }
+            }
             rows.append(contentsOf: [
                 .networkDiscovery,
                 .developerServices,

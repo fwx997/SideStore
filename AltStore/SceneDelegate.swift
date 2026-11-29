@@ -89,7 +89,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>)
     {
         guard let context = URLContexts.first else { return }
-        debugLog("[SceneDelegate] scene(_:openURLContexts:) called with URL: \(context.url)")
+        debugLog("[SceneDelegate] scene(_:openURLContexts:) received an app link")
         URLHandler.shared.handle(context.url)
     }
 }

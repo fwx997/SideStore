@@ -1,5 +1,38 @@
 // zh-patch: User-selected launch target for the local VPN prerequisite.
 import Foundation
+#if canImport(ObjectiveC)
+import ObjectiveC
+#endif
+
+enum CombinedMaintenanceSettings {
+    static var configuration: [String: Any]? {
+        #if canImport(ObjectiveC)
+        let selector = NSSelectorFromString("configuration")
+        guard let bridge = NSClassFromString("LCCombinedSettings"),
+              let method = class_getClassMethod(bridge, selector) else { return nil }
+        typealias Read = @convention(c) (AnyClass, Selector) -> Unmanaged<NSDictionary>
+        let read = unsafeBitCast(method_getImplementation(method), to: Read.self)
+        return read(bridge, selector).takeUnretainedValue() as? [String: Any]
+        #else
+        return nil
+        #endif
+    }
+
+    static var isAvailable: Bool { configuration != nil }
+
+    static func launchURL(callbackScheme: String) -> URL? {
+        #if canImport(ObjectiveC)
+        let selector = NSSelectorFromString("vpnLaunchURLWithCallbackScheme:")
+        guard let bridge = NSClassFromString("LCCombinedSettings"),
+              let method = class_getClassMethod(bridge, selector) else { return nil }
+        typealias Read = @convention(c) (AnyClass, Selector, NSString) -> Unmanaged<NSURL>?
+        let read = unsafeBitCast(method_getImplementation(method), to: Read.self)
+        return read(bridge, selector, callbackScheme as NSString)?.takeUnretainedValue() as URL?
+        #else
+        return nil
+        #endif
+    }
+}
 
 enum VPNOperationContext {
     // Background refresh/Shortcuts are noninteractive even if the host is visible.
@@ -44,14 +77,23 @@ enum VPNAppPreferences {
     static let defaultShortcutName = "打开 VPN"
 
     static func automaticallyOpens(in defaults: UserDefaults = .standard) -> Bool {
-        defaults.object(forKey: autoOpenKey) as? Bool ?? true
+        if defaults === UserDefaults.standard, let values = CombinedMaintenanceSettings.configuration {
+            return values["autoOpen"] as? Bool ?? true
+        }
+        return defaults.object(forKey: autoOpenKey) as? Bool ?? true
     }
 
     static func destination(in defaults: UserDefaults = .standard) -> VPNAppDestination {
-        VPNAppDestination(rawValue: defaults.string(forKey: destinationKey) ?? "") ?? .localDevVPN
+        if defaults === UserDefaults.standard, let values = CombinedMaintenanceSettings.configuration {
+            return VPNAppDestination(rawValue: values["destination"] as? String ?? "") ?? .localDevVPN
+        }
+        return VPNAppDestination(rawValue: defaults.string(forKey: destinationKey) ?? "") ?? .localDevVPN
     }
 
     static func launchURL(in defaults: UserDefaults = .standard, callbackScheme: String = "sidestore") -> URL? {
+        if defaults === UserDefaults.standard, CombinedMaintenanceSettings.isAvailable {
+            return CombinedMaintenanceSettings.launchURL(callbackScheme: callbackScheme)
+        }
         switch destination(in: defaults) {
         case .localDevVPN:
             var components = URLComponents()

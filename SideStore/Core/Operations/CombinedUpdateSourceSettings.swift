@@ -10,7 +10,10 @@ enum CombinedUpdateSourceSettings {
     }
 
     static var currentURL: URL? {
-        UserDefaults.standard.string(forKey: addressKey).flatMap(normalize) ?? defaultURL
+        if let values = CombinedMaintenanceSettings.configuration {
+            return (values["updateSource"] as? String).flatMap(normalize) ?? defaultURL
+        }
+        return UserDefaults.standard.string(forKey: addressKey).flatMap(normalize) ?? defaultURL
     }
 
     static func normalize(_ address: String) -> URL? {
@@ -26,12 +29,23 @@ enum CombinedUpdateSourceSettings {
             throw NSError(domain: "CombinedUpdateSource", code: 1,
                           userInfo: [NSLocalizedDescriptionKey: NSLocalizedString("Enter a valid HTTPS update address.", comment: "")])
         }
+        try await apply(url)
+        UserDefaults.standard.set(url.absoluteString, forKey: addressKey)
+    }
+
+    static func synchronizeFromHost() async throws {
+        guard CombinedMaintenanceSettings.isAvailable, let url = currentURL else { return }
+        try await apply(url)
+    }
+
+    private static func apply(_ url: URL) async throws {
         let context = DatabaseManager.shared.persistentContainer.newBackgroundContext()
         try await context.perform {
             guard let store = InstalledApp.fetchAltStore(in: context)?.storeApp, let current = store.source else {
                 throw NSError(domain: "CombinedUpdateSource", code: 2,
                               userInfo: [NSLocalizedDescriptionKey: NSLocalizedString("The combined update source is not ready. Reopen SideStore and try again.", comment: "")])
             }
+            if current.sourceURL == url { return }
             let identifier = try Source.sourceID(from: url)
             let existing = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), identifier), in: context)
             let selected = existing ?? current
@@ -40,6 +54,5 @@ enum CombinedUpdateSourceSettings {
             store.sourceIdentifier = selected.identifier
             try context.save()
         }
-        UserDefaults.standard.set(url.absoluteString, forKey: addressKey)
     }
 }

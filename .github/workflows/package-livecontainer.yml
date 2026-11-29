@@ -148,6 +148,7 @@ jobs:
           python3 -m unittest discover -s .github/tests -p test_companion_switch.py -v
           python3 -m unittest discover -s .github/tests -p test_recovery_backup.py -v
           python3 -m unittest discover -s .github/tests -p test_download_transfer.py -v
+          SIDESTORE_SOURCE="$GITHUB_WORKSPACE" SIDEINSTALLER_SOURCE="$GITHUB_WORKSPACE/SideInstaller-build" python3 -m unittest discover -s .github/tests -p test_combined_maintenance.py -v
           python3 -m unittest discover -s .github/tests -p test_sideinstaller_shortcuts.py -v
           python3 -m unittest discover -s .github/tests -p test_sideinstaller_intents.py -v
       - name: Reuse exact verified application artifacts
