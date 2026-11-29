@@ -41,9 +41,11 @@ enum CombinedRecoveryBackup {
     static func saveBeforeSelfReplacement(_ context: InstallAppOperationContext) async {
         guard context.targetsRunningStore, !context.shouldUseRunningStoreBundle,
               context.recoveryUpdateCaptured, context.ipaURL != nil,
-              let bundle = context.targetAppBundle, let build = bundle.buildVersion,
+              let bundle = context.targetAppBundle,
               let info = NSDictionary(contentsOf: bundle.fileURL.appendingPathComponent("Info.plist")),
               let revision = info["LCRecoveryPackageRevision"] as? String, !revision.isEmpty else { return }
+        let build = bundle.buildVersion
+        guard !build.isEmpty else { return }
         let selector = NSSelectorFromString("saveAutomaticallyForBuild:packageRevision:completion:")
         guard let bridge = NSClassFromString("LCRecoveryBackup"),
               let method = class_getClassMethod(bridge, selector) else { return }

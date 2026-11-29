@@ -3,7 +3,7 @@ import Foundation
 final class TestBundle {
     static let directory = FileManager.default.temporaryDirectory.appendingPathComponent("recovery-bridge-" + UUID().uuidString)
     let fileURL = TestBundle.directory.appendingPathComponent("Payload/LiveContainer.app")
-    let buildVersion: String? = "20261128.84"
+    let buildVersion: String = "20261128.84"
 }
 
 final class InstallAppOperationContext: @unchecked Sendable {
