@@ -16,7 +16,7 @@ on:
         required: true
         type: string
       build_number:
-        description: Optional exact host build number for a deliberately replaced test build
+        description: Optional one-time host build override; default advances the published sequence
         required: false
         default: ''
         type: string
@@ -217,12 +217,16 @@ jobs:
         working-directory: LiveContainer-build
         env:
           REQUESTED_BUILD_NUMBER: ${{ inputs.build_number }}
+          COMBINED_UPDATE_URL: ${{ inputs.combined_update_url }}
         run: |
           set -o pipefail
           if [ -f .github/prepare_dependencies.sh ]; then
             sh .github/prepare_dependencies.sh
           fi
-          BUILD_NUMBER="${REQUESTED_BUILD_NUMBER:-$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER}"
+          BUILD_NUMBER="$REQUESTED_BUILD_NUMBER"
+          if [ -z "$BUILD_NUMBER" ]; then
+            BUILD_NUMBER=$(python3 "$GITHUB_WORKSPACE/scripts/next_combined_build.py")
+          fi
           echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
           python3 .github/configure_combined_build.py --build-number "$BUILD_NUMBER" --package-revision "github-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           xcodebuild archive -archivePath archive -scheme LiveContainer -project LiveContainer.xcodeproj -sdk iphoneos -arch arm64 -configuration Release 2>&1 | tee build.log | xcbeautify --renderer github-actions
