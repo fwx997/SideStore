@@ -1,7 +1,7 @@
 import Foundation
 
 struct DownloadTransferStatus: Sendable {
-    enum Phase: Sendable { case connecting, downloading, processing }
+    enum Phase: Sendable { case connecting, downloading, processing, checkingSavedPackage, waitingForSharedPackage, usingSavedPackage }
     var phase = Phase.connecting
     var received: Int64 = 0
     var expected: Int64 = 0
@@ -27,6 +27,9 @@ struct DownloadTransferStatus: Sendable {
     func text(now: TimeInterval) -> String {
         if phase == .connecting { return NSLocalizedString("Connecting to download server…", comment: "") }
         if phase == .processing { return NSLocalizedString("Download complete. Processing app…", comment: "") }
+        if phase == .checkingSavedPackage { return NSLocalizedString("Checking saved update package…", comment: "") }
+        if phase == .waitingForSharedPackage { return NSLocalizedString("Waiting for the shared update package to sync…", comment: "") }
+        if phase == .usingSavedPackage { return NSLocalizedString("Using saved update package…", comment: "") }
         let size = ByteCountFormatter.string(fromByteCount: received, countStyle: .file)
         let total = expected > 0 ? " / " + ByteCountFormatter.string(fromByteCount: expected, countStyle: .file) : ""
         let idle = now - lastDataTime >= 3
@@ -42,10 +45,12 @@ final class DownloadTransferStatusStore: @unchecked Sendable {
     private let lock = NSLock()
     private var transfers: [String: (id: UUID, value: DownloadTransferStatus)] = [:]
 
-    func begin(for app: String, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> UUID {
+    func begin(for app: String, now: TimeInterval = ProcessInfo.processInfo.systemUptime, phase: DownloadTransferStatus.Phase = .connecting) -> UUID {
         let id = UUID()
         lock.lock(); defer { lock.unlock() }
-        transfers[app] = (id, DownloadTransferStatus(now: now))
+        var value = DownloadTransferStatus(now: now)
+        value.phase = phase
+        transfers[app] = (id, value)
         return id
     }
 
@@ -58,9 +63,13 @@ final class DownloadTransferStatusStore: @unchecked Sendable {
     }
 
     func processing(for app: String, id: UUID) {
+        setPhase(.processing, for: app, id: id)
+    }
+
+    func setPhase(_ phase: DownloadTransferStatus.Phase, for app: String, id: UUID) {
         lock.lock(); defer { lock.unlock() }
         guard transfers[app]?.id == id else { return }
-        transfers[app]?.value.phase = .processing
+        transfers[app]?.value.phase = phase
     }
 
     func remove(for app: String, id: UUID? = nil) {

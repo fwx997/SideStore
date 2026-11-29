@@ -10,6 +10,7 @@ final class InstallAppOperationContext: @unchecked Sendable {
     var targetsRunningStore = true
     var shouldUseRunningStoreBundle = false
     var recoveryUpdateCaptured = false
+    var recoveryUpdateSaved = false
     var recoveryPackageURL: URL? = URL(fileURLWithPath: "/verified/Complete.zip")
     var ipaURL: URL? = URL(fileURLWithPath: "/verified/App.ipa")
     var targetAppBundle: TestBundle? = TestBundle()
@@ -20,6 +21,24 @@ final class FakeHostRecovery: NSObject {
     nonisolated(unsafe) static var captures = 0
     nonisolated(unsafe) static var saves = 0
     nonisolated(unsafe) static var fail = false
+    nonisolated(unsafe) static var reusable: NSURL?
+    nonisolated(unsafe) static var lookupError: NSError?
+    nonisolated(unsafe) static var retained = 0
+
+    @objc(reusePackageWithSHA256:destination:completion:)
+    static func reuse(_ sha256: NSString, destination: NSURL, completion: @convention(block) (NSURL?, NSError?) -> Void) {
+        precondition(sha256 == String(repeating: "a", count: 64) as NSString)
+        completion(reusable, lookupError)
+    }
+
+    @objc(retainDownloadedPackage:SHA256:error:)
+    static func retain(_ zip: NSURL, sha256: NSString, error: AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool {
+        precondition(zip.path == "/verified/Complete.zip")
+        precondition(sha256 == String(repeating: "a", count: 64) as NSString)
+        retained += 1
+        if fail { error?.pointee = NSError(domain: "fixture", code: 4) }
+        return !fail
+    }
 
     @objc(preparePackage:destination:error:)
     static func prepare(_ zip: NSURL, destination: NSURL, error: AutoreleasingUnsafeMutablePointer<NSError?>?) -> NSURL? {
@@ -54,6 +73,20 @@ final class FakeHostRecovery: NSObject {
         try! PropertyListSerialization.data(fromPropertyList: ["LCRecoveryPackageRevision": "fixture-current-package"],
             format: .xml, options: 0).write(to: info)
         let context = InstallAppOperationContext()
+        let expectedHash = String(repeating: "a", count: 64)
+        let missing = try! await CombinedRecoveryBackup.reusablePackage(sha256: expectedHash, destination: URL(fileURLWithPath: "/verified/copy.zip"))
+        precondition(missing == nil)
+        FakeHostRecovery.reusable = context.recoveryPackageURL! as NSURL
+        let saved = try! await CombinedRecoveryBackup.reusablePackage(sha256: expectedHash, destination: URL(fileURLWithPath: "/verified/copy.zip"))
+        precondition(saved == context.recoveryPackageURL)
+        FakeHostRecovery.lookupError = NSError(domain: "LCRecoveryBackup", code: 2)
+        do {
+            _ = try await CombinedRecoveryBackup.reusablePackage(sha256: expectedHash, destination: URL(fileURLWithPath: "/verified/copy.zip"))
+            preconditionFailure("An iCloud wait cannot become a cache miss")
+        } catch { precondition(CombinedRecoveryBackup.isWaitingForSharedPackage(error)) }
+        FakeHostRecovery.lookupError = nil
+        try! CombinedRecoveryBackup.retainDownload(context.recoveryPackageURL!, sha256: expectedHash)
+        precondition(FakeHostRecovery.retained == 1)
         let output = try! CombinedRecoveryBackup.preparePackage(context.recoveryPackageURL!, destination: URL(fileURLWithPath: "/verified"))
         precondition(output.path == "/verified/App.ipa")
         context.targetsRunningStore = false
@@ -77,12 +110,19 @@ final class FakeHostRecovery: NSObject {
         CombinedRecoveryBackup.captureVerifiedUpdate(context)
         await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
         precondition(FakeHostRecovery.captures == 1 && FakeHostRecovery.saves == 1)
+        await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
+        precondition(FakeHostRecovery.saves == 1, "The same operation cannot rewrite the shared ZIP twice")
+        context.recoveryUpdateSaved = false
         try! PropertyListSerialization.data(fromPropertyList: [:], format: .xml, options: 0).write(to: info)
         await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
         precondition(FakeHostRecovery.saves == 1, "Missing package identity cannot save an unrelated same-build cache")
         try! PropertyListSerialization.data(fromPropertyList: ["LCRecoveryPackageRevision": "fixture-current-package"],
             format: .xml, options: 0).write(to: info)
         FakeHostRecovery.fail = true
+        do {
+            try CombinedRecoveryBackup.retainDownload(context.recoveryPackageURL!, sha256: expectedHash)
+            preconditionFailure("Failed persistence must be reported before unpacking")
+        } catch { precondition((error as NSError).code == 4) }
         do {
             _ = try CombinedRecoveryBackup.preparePackage(context.recoveryPackageURL!, destination: URL(fileURLWithPath: "/verified"))
             preconditionFailure("Invalid ZIP must not reach the installer")

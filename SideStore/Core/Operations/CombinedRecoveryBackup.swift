@@ -4,6 +4,40 @@ import ObjectiveC
 /// The host owns backup files and the user-selected document-provider bookmark.
 /// Standalone SideStore has no host bridge and keeps its existing behavior.
 enum CombinedRecoveryBackup {
+    static func reusablePackage(sha256: String, destination: URL) async throws -> URL? {
+        let selector = NSSelectorFromString("reusePackageWithSHA256:destination:completion:")
+        guard let bridge = NSClassFromString("LCRecoveryBackup"),
+              let method = class_getClassMethod(bridge, selector) else { return nil }
+        typealias Completion = @convention(block) (NSURL?, NSError?) -> Void
+        typealias Reuse = @convention(c) (AnyClass, Selector, NSString, NSURL, Completion) -> Void
+        let reuse = unsafeBitCast(method_getImplementation(method), to: Reuse.self)
+        return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL?, Error>) in
+            let completion: Completion = { url, error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume(returning: url as URL?) }
+            }
+            reuse(bridge, selector, sha256 as NSString, destination as NSURL, completion)
+        }
+    }
+
+    static func isWaitingForSharedPackage(_ error: Error) -> Bool {
+        let value = error as NSError
+        return value.domain == "LCRecoveryBackup" && value.code == 2
+    }
+
+    static func retainDownload(_ zip: URL, sha256: String) throws {
+        let selector = NSSelectorFromString("retainDownloadedPackage:SHA256:error:")
+        guard let bridge = NSClassFromString("LCRecoveryBackup"),
+              let method = class_getClassMethod(bridge, selector) else { return }
+        typealias Retain = @convention(c) (AnyClass, Selector, NSURL, NSString, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool
+        let retain = unsafeBitCast(method_getImplementation(method), to: Retain.self)
+        var error: NSError?
+        guard retain(bridge, selector, zip as NSURL, sha256 as NSString, &error) else {
+            throw error ?? NSError(domain: "CombinedRecoveryPackage", code: 4,
+                                  userInfo: [NSLocalizedDescriptionKey: "无法保存已下载的更新包，请释放存储空间后重试。"])
+        }
+    }
+
     static func preparePackage(_ zip: URL, destination: URL) throws -> URL {
         let selector = NSSelectorFromString("preparePackage:destination:error:")
         guard let bridge = NSClassFromString("LCRecoveryBackup"),
@@ -40,7 +74,7 @@ enum CombinedRecoveryBackup {
 
     static func saveBeforeSelfReplacement(_ context: InstallAppOperationContext) async {
         guard context.targetsRunningStore, !context.shouldUseRunningStoreBundle,
-              context.recoveryUpdateCaptured, context.ipaURL != nil,
+              context.recoveryUpdateCaptured, !context.recoveryUpdateSaved, context.ipaURL != nil,
               let bundle = context.targetAppBundle,
               let info = NSDictionary(contentsOf: bundle.fileURL.appendingPathComponent("Info.plist")),
               let revision = info["LCRecoveryPackageRevision"] as? String, !revision.isEmpty else { return }
@@ -55,6 +89,7 @@ enum CombinedRecoveryBackup {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             let completion: Completion = { error in
                 if let error { NSLog("[RecoveryBackup] Automatic backup was not completed: %@", error.localizedDescription) }
+                else { context.recoveryUpdateSaved = true }
                 continuation.resume()
             }
             save(bridge, selector, build as NSString, revision as NSString, completion)

@@ -91,6 +91,10 @@ final class PipelineExecutor: @unchecked Sendable {
                                                     context: context)
                 let downloadedAppBundle = try await step.execute(parentProgress: progress)
                 context.targetAppBundle = downloadedAppBundle
+                // The combined ZIP's source hash, package identity and contents were checked
+                // during download. Keep/export it before permissions, signing or installation can fail.
+                CombinedRecoveryBackup.captureVerifiedUpdate(context)
+                await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
                 result = downloadedAppBundle
                 return nil
                 

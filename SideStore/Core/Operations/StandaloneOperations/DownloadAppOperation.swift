@@ -22,6 +22,7 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
     private let session = URLSession(configuration: .default)
     private let temporaryDirectory = FileManager.default.uniqueTemporaryURL()
     private var activeDownloadTask: URLSessionDownloadTask?
+    private var localTransferID: UUID?
 
     override func cancel() {
         super.cancel()
@@ -43,6 +44,7 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
         let startTime = CFAbsoluteTimeGetCurrent()
         debugLog("[DownloadAppOperation] execute() started")
         defer {
+            if let localTransferID { DownloadTransferStatusStore.shared.remove(for: bundleIdentifier, id: localTransferID) }
             let elapsed = CFAbsoluteTimeGetCurrent() - startTime
             debugLog("[DownloadAppOperation] execute() took: \(String(format: "%.3fs", elapsed))")
         }
@@ -209,18 +211,10 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
     }
     
     func downloadIPA(from sourceURL: URL) async throws -> ALTApplication {
-        let fileURL: URL
-        
-        if sourceURL.isFileURL {
-            fileURL = sourceURL
-            self.setProgress(75)
-        } else {
-            // Regular app
-            fileURL = try await downloadFile(from: sourceURL)
-        }
+        let fileURL = try await acquireInstallationFile(from: sourceURL)
         
         defer {
-            if !sourceURL.isFileURL && FileManager.default.fileExists(atPath: fileURL.path) {
+            if !sourceURL.isFileURL && fileURL.standardizedFileURL != context.recoveryPackageURL?.standardizedFileURL {
                 try? FileManager.default.removeItem(at: fileURL)
             }
         }
@@ -256,31 +250,55 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             throw OperationError.missingAppBundle(reason: "Could not load unzipped app bundle at '\(appBundleURL.lastPathComponent)'")
         }
 
-        // perform cleanup of the temp files
-        if !sourceURL.isFileURL && FileManager.default.fileExists(atPath: fileURL.path) {
-            verboseLog("[DownloadAppOperation] Removing downloaded temp file at: \(fileURL.path)")
+        return appBundle
+    }
+
+    private func acquireInstallationFile(from sourceURL: URL) async throws -> URL {
+        if sourceURL.isFileURL { self.setProgress(75); return sourceURL }
+        if let saved = try await reusableUpdatePackage() { self.setProgress(75); return saved }
+        if isCancelled { throw OperationError.cancelled }
+        return try await downloadFile(from: sourceURL)
+    }
+
+    private func reusableUpdatePackage() async throws -> URL? {
+        guard context.targetsRunningStore, !context.shouldUseRunningStoreBundle,
+              CombinedAppDistribution.requiresCompanions(at: CombinedAppDistribution.hostURL(for: Bundle.Info.activeBundleURL)),
+              let sha256 = context.appVersion?.sha256 else { return nil }
+        let destination = context.temporaryDirectory.appendingPathComponent("LiveContainer-triple-local.zip")
+        let id = DownloadTransferStatusStore.shared.begin(for: bundleIdentifier, phase: .checkingSavedPackage)
+        localTransferID = id
+        for attempt in 0..<120 {
+            if isCancelled { throw OperationError.cancelled }
+            try Task.checkCancellation()
             do {
-                try FileManager.default.removeItem(at: fileURL)
+                let saved = try await CombinedRecoveryBackup.reusablePackage(sha256: sha256, destination: destination)
+                if isCancelled { throw OperationError.cancelled }
+                if saved != nil { DownloadTransferStatusStore.shared.setPhase(.usingSavedPackage, for: bundleIdentifier, id: id) }
+                else { DownloadTransferStatusStore.shared.remove(for: bundleIdentifier, id: id) }
+                return saved
             } catch {
-                verboseLog("[DownloadAppOperation] Removing downloaded temp error: \(error)")
+                guard CombinedRecoveryBackup.isWaitingForSharedPackage(error), attempt < 119 else { throw error }
+                DownloadTransferStatusStore.shared.setPhase(.waitingForSharedPackage, for: bundleIdentifier, id: id)
+                try await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
-
-        return appBundle
+        throw OperationError.cancelled
     }
 
     private func prepareInstallationFile(_ file: URL) throws -> URL {
         guard context.targetsRunningStore,
               CombinedAppDistribution.requiresCompanions(at: CombinedAppDistribution.hostURL(for: Bundle.Info.activeBundleURL)) else { return file }
         let zip = context.temporaryDirectory.appendingPathComponent("LiveContainer-triple-local.zip")
-        try FileManager.default.copyItem(at: file, to: zip)
+        if file.standardizedFileURL != zip.standardizedFileURL { try FileManager.default.copyItem(at: file, to: zip) }
         if let expected = context.appVersion?.sha256 {
             let data = try Data(contentsOf: zip, options: .mappedIfSafe)
             let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard actual == expected else {
+            guard actual == expected.lowercased() else {
                 throw NSError(domain: "CombinedRecoveryPackage", code: 3,
                               userInfo: [NSLocalizedDescriptionKey: "完整更新 ZIP 与更新源校验信息不一致，请重新检查更新。"])
             }
+            // Retain the complete hash-checked ZIP even if extraction or later steps fail.
+            try CombinedRecoveryBackup.retainDownload(zip, sha256: expected)
         }
         let destination = context.temporaryDirectory.appendingPathComponent("recovery-content", isDirectory: true)
         let ipa = try CombinedRecoveryBackup.preparePackage(zip, destination: destination)

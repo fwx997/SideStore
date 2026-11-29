@@ -1988,6 +1988,9 @@
 "The combined update source is not ready. Reopen SideStore and try again." = "三合一更新源尚未准备好，请重新打开 SideStore 后重试。";
 "Connecting to download server…" = "正在连接下载服务器…";
 "Download complete. Processing app…" = "下载完成，正在处理应用…";
+"Checking saved update package…" = "正在校验已保存的更新包…";
+"Waiting for the shared update package to sync…" = "正在等待共享更新包完成同步…";
+"Using saved update package…" = "正在使用已保存的更新包…";
 "Waiting for data" = "等待数据";
 "Downloading" = "正在下载";
 "Preparing update and device connection…" = "正在准备更新并连接设备…";
