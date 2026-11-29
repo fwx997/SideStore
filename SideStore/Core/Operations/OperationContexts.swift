@@ -273,6 +273,7 @@ class InstallAppOperationContext: PipelineOperationContext
     var isStoreUpdate: Bool = false
     var usesRunningStoreBundle: Bool = false
     var recoveryUpdateCaptured: Bool = false
+    var recoveryPackageURL: URL?
     var targetsRunningStore: Bool {
         CombinedAppDistribution.isSelfIdentifier(
             targetBundleIdentifier, base: StoreApp.altstoreAppID, running: Bundle.Info.activeBundleIdentifier

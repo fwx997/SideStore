@@ -84,11 +84,12 @@ final class VerifyAppOperation: BasePipelineOperation<InstallAppOperationContext
         guard let ipaURL = context.ipaURL else {
             throw OperationError.invalidParameters("Missing IPA URL for '\(appBundle.name)' in operation context")
         }
+        let downloadedURL = context.recoveryPackageURL ?? ipaURL
         self.setProgress(30)
                             
         // 3. Checksum (SHA-256) Verification
         if UserDefaults.standard.isChecksumVerificationEnabled {
-            try await self.verifyHash(of: appBundle, at: ipaURL, matches: appVersion)
+            try await self.verifyHash(of: appBundle, at: downloadedURL, matches: appVersion)
         } else {
             debugLog("[VerifyAppOperation] Checksum verification disabled for \(appBundle.bundleIdentifier), skipping hash check.")
         }
@@ -96,7 +97,7 @@ final class VerifyAppOperation: BasePipelineOperation<InstallAppOperationContext
         
         // 4. File Size Verification
         if UserDefaults.standard.isFileSizeVerificationEnabled {
-            try await self.verifyFileSize(of: appBundle, at: ipaURL, matches: appVersion)
+            try await self.verifyFileSize(of: appBundle, at: downloadedURL, matches: appVersion)
         } else {
             debugLog("[VerifyAppOperation] File size verification disabled for \(appBundle.bundleIdentifier), skipping size check.")
         }

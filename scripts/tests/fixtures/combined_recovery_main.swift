@@ -9,6 +9,7 @@ final class InstallAppOperationContext: @unchecked Sendable {
     var targetsRunningStore = true
     var shouldUseRunningStoreBundle = false
     var recoveryUpdateCaptured = false
+    var recoveryPackageURL: URL? = URL(fileURLWithPath: "/verified/Complete.zip")
     var ipaURL: URL? = URL(fileURLWithPath: "/verified/App.ipa")
     var targetAppBundle: TestBundle? = TestBundle()
 }
@@ -19,9 +20,16 @@ final class FakeHostRecovery: NSObject {
     nonisolated(unsafe) static var saves = 0
     nonisolated(unsafe) static var fail = false
 
-    @objc(captureIPA:bundleURL:error:)
-    static func capture(_ ipa: NSURL, bundle: NSURL, error: AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool {
-        precondition(ipa.path == "/verified/App.ipa")
+    @objc(preparePackage:destination:error:)
+    static func prepare(_ zip: NSURL, destination: NSURL, error: AutoreleasingUnsafeMutablePointer<NSError?>?) -> NSURL? {
+        precondition(zip.path == "/verified/Complete.zip")
+        if fail { error?.pointee = NSError(domain: "fixture", code: 3); return nil }
+        return destination.appendingPathComponent("App.ipa")! as NSURL
+    }
+
+    @objc(capturePackage:bundleURL:error:)
+    static func capture(_ zip: NSURL, bundle: NSURL, error: AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool {
+        precondition(zip.path == "/verified/Complete.zip")
         precondition(bundle.path == "/verified/Payload/LiveContainer.app")
         captures += 1
         if fail { error?.pointee = NSError(domain: "fixture", code: 1) }
@@ -39,6 +47,8 @@ final class FakeHostRecovery: NSObject {
 @main struct Main {
     static func main() async {
         let context = InstallAppOperationContext()
+        let output = try! CombinedRecoveryBackup.preparePackage(context.recoveryPackageURL!, destination: URL(fileURLWithPath: "/verified"))
+        precondition(output.path == "/verified/App.ipa")
         context.targetsRunningStore = false
         CombinedRecoveryBackup.captureVerifiedUpdate(context)
         await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
@@ -52,10 +62,19 @@ final class FakeHostRecovery: NSObject {
         await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
         precondition(FakeHostRecovery.captures == 0 && FakeHostRecovery.saves == 0)
         context.ipaURL = URL(fileURLWithPath: "/verified/App.ipa")
+        context.recoveryPackageURL = nil
+        CombinedRecoveryBackup.captureVerifiedUpdate(context)
+        await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
+        precondition(FakeHostRecovery.captures == 0 && FakeHostRecovery.saves == 0)
+        context.recoveryPackageURL = URL(fileURLWithPath: "/verified/Complete.zip")
         CombinedRecoveryBackup.captureVerifiedUpdate(context)
         await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
         precondition(FakeHostRecovery.captures == 1 && FakeHostRecovery.saves == 1)
         FakeHostRecovery.fail = true
+        do {
+            _ = try CombinedRecoveryBackup.preparePackage(context.recoveryPackageURL!, destination: URL(fileURLWithPath: "/verified"))
+            preconditionFailure("Invalid ZIP must not reach the installer")
+        } catch { precondition((error as NSError).code == 3) }
         CombinedRecoveryBackup.captureVerifiedUpdate(context)
         await CombinedRecoveryBackup.saveBeforeSelfReplacement(context)
         precondition(FakeHostRecovery.captures == 2 && FakeHostRecovery.saves == 1)

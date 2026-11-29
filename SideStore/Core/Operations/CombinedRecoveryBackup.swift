@@ -4,17 +4,35 @@ import ObjectiveC
 /// The host owns backup files and the user-selected document-provider bookmark.
 /// Standalone SideStore has no host bridge and keeps its existing behavior.
 enum CombinedRecoveryBackup {
+    static func preparePackage(_ zip: URL, destination: URL) throws -> URL {
+        let selector = NSSelectorFromString("preparePackage:destination:error:")
+        guard let bridge = NSClassFromString("LCRecoveryBackup"),
+              let method = class_getClassMethod(bridge, selector) else {
+            throw NSError(domain: "CombinedRecoveryPackage", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "当前宿主无法读取完整更新 ZIP。"])
+        }
+        typealias Prepare = @convention(c) (AnyClass, Selector, NSURL, NSURL, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Unmanaged<NSURL>?
+        let prepare = unsafeBitCast(method_getImplementation(method), to: Prepare.self)
+        var error: NSError?
+        guard let ipa = prepare(bridge, selector, zip as NSURL, destination as NSURL, &error)?.takeUnretainedValue() else {
+            throw error ?? NSError(domain: "CombinedRecoveryPackage", code: 2,
+                                   userInfo: [NSLocalizedDescriptionKey: "完整更新 ZIP 校验失败。"])
+        }
+        return ipa as URL
+    }
+
     static func captureVerifiedUpdate(_ context: InstallAppOperationContext) {
         context.recoveryUpdateCaptured = false
         guard context.targetsRunningStore, !context.shouldUseRunningStoreBundle,
-              let ipa = context.ipaURL, let bundle = context.targetAppBundle?.fileURL else { return }
-        let selector = NSSelectorFromString("captureIPA:bundleURL:error:")
+              let zip = context.recoveryPackageURL, context.ipaURL != nil,
+              let bundle = context.targetAppBundle?.fileURL else { return }
+        let selector = NSSelectorFromString("capturePackage:bundleURL:error:")
         guard let bridge = NSClassFromString("LCRecoveryBackup"),
               let method = class_getClassMethod(bridge, selector) else { return }
         typealias Capture = @convention(c) (AnyClass, Selector, NSURL, NSURL, AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool
         let capture = unsafeBitCast(method_getImplementation(method), to: Capture.self)
         var error: NSError?
-        context.recoveryUpdateCaptured = capture(bridge, selector, ipa as NSURL, bundle as NSURL, &error)
+        context.recoveryUpdateCaptured = capture(bridge, selector, zip as NSURL, bundle as NSURL, &error)
         if !context.recoveryUpdateCaptured {
             NSLog("[RecoveryBackup] The verified update could not be retained: %@", error?.localizedDescription ?? "Unknown error")
         }

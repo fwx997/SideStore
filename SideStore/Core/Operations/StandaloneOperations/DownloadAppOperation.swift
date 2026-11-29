@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import CryptoKit
 import UniformTypeIdentifiers
 import SideSign
 
@@ -134,7 +135,7 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             debugLog("[DownloadAppOperation] Self signing the complete running host at \(hostURL.path)")
             return host
         }
-        // Store updates use the selected catalog's IPA URL. A fixed host URL
+        // Store updates use the selected catalog's complete ZIP URL. A fixed host URL
         // would silently bypass the user's custom update address.
         return nil
     }
@@ -241,12 +242,12 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
             appBundleURL = self.temporaryDirectory.appendingPathComponent(fileURL.lastPathComponent)
             try FileManager.default.copyItem(at: fileURL, to: appBundleURL)
         } else {
-            // File, so assuming this is a .ipa file.
-            appBundleURL = try FileManager.default.unzipAppBundle(at: fileURL, toDirectory: self.temporaryDirectory)
+            let installationFile = try prepareInstallationFile(fileURL)
+            appBundleURL = try FileManager.default.unzipAppBundle(at: installationFile, toDirectory: self.temporaryDirectory)
             
             // Use context's temporaryDirectory to ensure .ipa isn't deleted before we're done installing.
             let ipaURL = self.context.temporaryDirectory.appendingPathComponent("App.ipa")
-            try FileManager.default.copyItem(at: fileURL, to: ipaURL)
+            try FileManager.default.copyItem(at: installationFile, to: ipaURL)
             
             self.context.ipaURL = ipaURL
         }
@@ -266,6 +267,25 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
         }
 
         return appBundle
+    }
+
+    private func prepareInstallationFile(_ file: URL) throws -> URL {
+        guard context.targetsRunningStore,
+              CombinedAppDistribution.requiresCompanions(at: CombinedAppDistribution.hostURL(for: Bundle.Info.activeBundleURL)) else { return file }
+        let zip = context.temporaryDirectory.appendingPathComponent("LiveContainer-triple-local.zip")
+        try FileManager.default.copyItem(at: file, to: zip)
+        if let expected = context.appVersion?.sha256 {
+            let data = try Data(contentsOf: zip, options: .mappedIfSafe)
+            let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            guard actual == expected else {
+                throw NSError(domain: "CombinedRecoveryPackage", code: 3,
+                              userInfo: [NSLocalizedDescriptionKey: "完整更新 ZIP 与更新源校验信息不一致，请重新检查更新。"])
+            }
+        }
+        let destination = context.temporaryDirectory.appendingPathComponent("recovery-content", isDirectory: true)
+        let ipa = try CombinedRecoveryBackup.preparePackage(zip, destination: destination)
+        context.recoveryPackageURL = zip
+        return ipa
     }
     
     func downloadFile(from downloadURL: URL) async throws -> URL {
