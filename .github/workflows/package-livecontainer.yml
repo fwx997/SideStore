@@ -259,6 +259,7 @@ jobs:
             LiveContainer-build/build.log
             SideInstaller-build/sideinstaller-build.log
             SideInstaller-build/build/strip-release.json
+            SideInstaller-build/build/strip-diagnostics/
             reused-build.json
 
       - name: Prepare device-specific refresh shortcuts
