@@ -346,7 +346,7 @@ jobs:
       - name: Build native shortcut extension
         run: |
           set -o pipefail
-          python3 .github/configure_combined_build.py --build-number 20261124.1
+          python3 .github/configure_combined_build.py --build-number 20261124.1 --package-revision "checks-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           xcodebuild -project LiveContainer.xcodeproj -target LiveContainerShared -sdk iphoneos -arch arm64 -configuration Release CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/NativeIntents" 2>&1 | tee native-shared.log
           xcodebuild -project LiveContainer.xcodeproj -target LaunchAppExtension -sdk iphoneos -arch arm64 -configuration Release CODE_SIGNING_ALLOWED=NO CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/NativeIntents" 2>&1 | tee native-intents.log
       - uses: actions/upload-artifact@v4
