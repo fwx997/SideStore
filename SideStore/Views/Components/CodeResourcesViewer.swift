@@ -82,7 +82,7 @@ struct CodeResourcesViewer: View {
                 Section {
                     Picker("Display Mode", selection: $filterMode) {
                         ForEach(FilterMode.allCases, id: \.self) { mode in
-                            Text(mode.rawValue).tag(mode)
+                            Text(NSLocalizedString(mode.rawValue, comment: "")).tag(mode)
                         }
                     }
                     .pickerStyle(SegmentedPickerStyle())
@@ -133,7 +133,7 @@ struct CodeResourcesViewer: View {
                 } else {
                     Section(header: Text("Sealed Files (\(filteredEntries.count))")) {
                         if filteredEntries.isEmpty {
-                            Text(entries.isEmpty ? "No sealed files found" : "No files matching '\(searchQuery)'")
+                            Text(entries.isEmpty ? NSLocalizedString("No sealed files found", comment: "") : "No files matching '\(searchQuery)'")
                                 .font(.subheadline)
                                 .foregroundColor(.secondary)
                         } else {
@@ -187,7 +187,7 @@ struct CodeResourcesViewer: View {
 
                 if let plist = rawPlist {
                     Section(header: Text("Raw Inspection")) {
-                        NavigationLink(destination: InfoPlistContainerView(plist: plist, title: "CodeResources")) {
+                        NavigationLink(destination: InfoPlistContainerView(plist: plist, title: NSLocalizedString("CodeResources", comment: ""))) {
                             HStack {
                                 Image(systemName: "list.bullet.rectangle")
                                     .foregroundColor(.green)
@@ -197,7 +197,7 @@ struct CodeResourcesViewer: View {
                         }
 
                         if !rawXML.isEmpty {
-                            NavigationLink(destination: ResourceTextViewer(title: "CodeResources XML", explicitContent: rawXML)) {
+                            NavigationLink(destination: ResourceTextViewer(title: NSLocalizedString("CodeResources XML", comment: ""), explicitContent: rawXML)) {
                                 HStack {
                                     Image(systemName: "doc.plaintext")
                                         .foregroundColor(.accentColor)
@@ -337,7 +337,7 @@ struct CodeResourcesViewer: View {
         #if !os(tvOS)
         UIPasteboard.general.string = textToCopy
         #endif
-        self.toastMessage = "Copied \(entry.path.components(separatedBy: "/").last ?? entry.path) to clipboard"
+        self.toastMessage = String(format: NSLocalizedString("Copied %@ to clipboard", comment: ""), String(describing: entry.path.components(separatedBy: "/").last ?? entry.path))
         withAnimation {
             self.isShowingToast = true
         }

@@ -48,7 +48,7 @@ struct AppGroupsListView: View {
                         }
                         .padding(.vertical, 8)
                     } else {
-                        Text(searchText.isEmpty ? "No App Groups found on Developer Portal." : "No matching App Groups found.")
+                        Text(searchText.isEmpty ? NSLocalizedString("No App Groups found on Developer Portal.", comment: "") : NSLocalizedString("No matching App Groups found.", comment: ""))
                             .foregroundColor(.secondary)
                             .font(.subheadline)
                     }
@@ -60,7 +60,7 @@ struct AppGroupsListView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text(group.name.isEmpty ? "App Group" : group.name)
+                                    Text(group.name.isEmpty ? NSLocalizedString("App Group", comment: "") : group.name)
                                         .font(.headline)
                                         .foregroundColor(.primary)
                                     Spacer()
@@ -245,7 +245,7 @@ struct AppGroupsListView: View {
         .alert(isPresented: $showDeleteConfirmation) {
             Alert(
                 title: Text("Delete App Group?"),
-                message: Text("Are you sure you want to delete '\(groupToDelete?.name ?? "this App Group")' (\(groupToDelete?.groupIdentifier ?? "")) from Apple Developer Portal?"),
+                message: Text("Are you sure you want to delete '\(groupToDelete?.name ?? NSLocalizedString("this App Group", comment: ""))' (\(groupToDelete?.groupIdentifier ?? "")) from Apple Developer Portal?"),
                 primaryButton: .destructive(Text("Delete")) {
                     if let target = groupToDelete {
                         Task {

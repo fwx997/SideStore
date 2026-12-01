@@ -513,7 +513,7 @@ struct AnisetteDataView: View {
                                         } label: {
                                             HStack(spacing: 4) {
                                                 Image(systemName: isCopiedServer ? "checkmark" : "doc.on.doc")
-                                                Text(isCopiedServer ? "Copied" : "Copy")
+                                                Text(isCopiedServer ? NSLocalizedString("Copied", comment: "") : NSLocalizedString("Copy", comment: ""))
                                             }
                                             .font(.footnote.weight(.semibold))
                                             .foregroundColor(isCopiedServer ? .green : .accentColor)
@@ -787,7 +787,7 @@ struct AnisetteDataView: View {
                         .font(.system(size: 11, design: .monospaced))
                         .foregroundColor(Color.white.opacity(0.45))
                 }
-                Text(subtitle)
+                Text(NSLocalizedString(subtitle, comment: ""))
                     .font(.system(size: 12))
                     .foregroundColor(Color.white.opacity(0.55))
             }

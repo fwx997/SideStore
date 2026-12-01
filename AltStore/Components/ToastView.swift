@@ -84,8 +84,8 @@ class ToastView: UIControl
 
         self.initialize()
 
-        self.textLabel.text = text
-        self.detailTextLabel.text = detailedText
+        self.textLabel.text = NSLocalizedString(text, comment: "")
+        self.detailTextLabel.text = detailedText.map { NSLocalizedString($0, comment: "") }
 
         self.backgroundColor = .altPrimary
         self.textLabel.textColor = .white

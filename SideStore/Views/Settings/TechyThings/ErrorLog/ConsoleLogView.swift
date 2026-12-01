@@ -288,7 +288,7 @@ public struct ConsoleLogView: View {
                     showShareSheet = true
                     #else
                     if let topVC = UIApplication.shared.topViewController() {
-                        TVWebFileTransferManager.shared.startExport(fileURL: viewModel.activeLogURL, title: "Export Log", presentingVC: topVC)
+                        TVWebFileTransferManager.shared.startExport(fileURL: viewModel.activeLogURL, title: NSLocalizedString("Export Log", comment: ""), presentingVC: topVC)
                     }
                     #endif
                 }) {

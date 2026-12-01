@@ -660,7 +660,7 @@ public struct EntitlementsCustomizationCoreView: View {
                 Section(header: Text("Type")) {
                     Picker("Value Type", selection: $viewModel.newCustomType) {
                         ForEach(EntitlementValueType.allCases) { type in
-                            Text(type.rawValue).tag(type)
+                            Text(NSLocalizedString(type.rawValue, comment: "")).tag(type)
                         }
                     }
                     .pickerStyle(SegmentedPickerStyle())

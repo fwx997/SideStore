@@ -62,7 +62,7 @@ struct DevicesListView: View {
                         }
                         .padding(.vertical, 8)
                     } else {
-                        Text(searchText.isEmpty ? "No devices registered on Developer Portal." : "No matching devices found.")
+                        Text(searchText.isEmpty ? NSLocalizedString("No devices registered on Developer Portal.", comment: "") : NSLocalizedString("No matching devices found.", comment: ""))
                             .foregroundColor(.secondary)
                             .font(.subheadline)
                     }
@@ -74,7 +74,7 @@ struct DevicesListView: View {
                         } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Text(device.name.isEmpty ? "Device" : device.name)
+                                    Text(device.name.isEmpty ? NSLocalizedString("Device", comment: "") : device.name)
                                         .font(.headline)
                                         .foregroundColor(.primary)
                                     Spacer()
@@ -294,7 +294,7 @@ struct DevicesListView: View {
                     }
 
                     Section(header: Text("Device Identifier (UDID)")) {
-                        Text(device.identifier.isEmpty ? "Not Available" : device.identifier)
+                        Text(device.identifier.isEmpty ? NSLocalizedString("Not Available", comment: "") : device.identifier)
                             .font(.system(.subheadline, design: .monospaced))
                             .foregroundColor(.secondary)
                     }

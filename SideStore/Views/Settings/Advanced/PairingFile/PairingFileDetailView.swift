@@ -170,7 +170,7 @@ struct PairingFileDetailView: View {
                 Spacer()
                 let displayed = isEditing ? editedContent : rawContent
                 if !displayed.isEmpty {
-                    Text("\(displayed.count) bytes")
+                    Text(String(format: NSLocalizedString("%@ bytes", comment: ""), String(describing: displayed.count)))
                         .font(.system(size: 12))
                         .foregroundColor(Color.white.opacity(0.4))
                 }
@@ -209,7 +209,7 @@ struct PairingFileDetailView: View {
 
     private func metadataRow(label: String, value: String, valueColor: Color = .white) -> some View {
         HStack {
-            Text(label)
+            Text(NSLocalizedString(label, comment: ""))
                 .font(.system(size: 15))
                 .foregroundColor(Color.white.opacity(0.7))
             Spacer()
@@ -274,7 +274,7 @@ struct PairingFileDetailView: View {
 
     private func saveEditedContent() {
         guard let data = editedContent.data(using: .utf8) else {
-            invalidPlistMessage = "Could not encode text as UTF-8."
+            invalidPlistMessage = NSLocalizedString("Could not encode text as UTF-8.", comment: "")
             showingInvalidPlistAlert = true
             return
         }
@@ -282,7 +282,7 @@ struct PairingFileDetailView: View {
         do {
             _ = try PropertyListSerialization.propertyList(from: data, options: [], format: nil)
         } catch {
-            invalidPlistMessage = "The property list contains syntax errors: \(error.localizedDescription)"
+            invalidPlistMessage = String(format: NSLocalizedString("The property list contains syntax errors: %@", comment: ""), String(describing: error.localizedDescription))
             showingInvalidPlistAlert = true
             return
         }
@@ -293,7 +293,7 @@ struct PairingFileDetailView: View {
             UserDefaults.standard.setPairingFileEditSuppressed(true, forHash: currentSHA256)
             isEditing = false
         } catch {
-            invalidPlistMessage = "Failed to save pairing file: \(error.localizedDescription)"
+            invalidPlistMessage = String(format: NSLocalizedString("Failed to save pairing file: %@", comment: ""), String(describing: error.localizedDescription))
             showingInvalidPlistAlert = true
         }
     }

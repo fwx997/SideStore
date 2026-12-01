@@ -198,7 +198,7 @@ class CertificatesViewModel: ObservableObject {
                 self.hasFetchedRemote = true
             } catch {
                 if isPullToRefresh && !(error is CancellationError) {
-                    self.errorMessage = error.localizedDescription
+                    self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
                 }
             }
         }
@@ -367,11 +367,11 @@ class CertificatesViewModel: ObservableObject {
                 
                 let newCert = try await DeveloperPortalProxy.shared.createCertificate(machineName: machineName, type: type)
                 self.saveLocalCertificate(newCert)
-                self.alertMessage = "\(type.displayName) created successfully."
+                self.alertMessage = String(format: NSLocalizedString("%@ created successfully.", comment: ""), String(describing: type.displayName))
                 self.showAlert    = true
                 self.loadCertificates(presentingViewController: presentingViewController)
             } catch {
-                if !(error is CancellationError) { self.errorMessage = error.localizedDescription }
+                if !(error is CancellationError) { self.errorMessage = SigningErrorLocalization.description(for: error as NSError) }
             }
         }
     }
@@ -409,7 +409,7 @@ class CertificatesViewModel: ObservableObject {
                     self.errorMessage = "Failed to revoke certificate."
                 }
             } catch {
-                if !(error is CancellationError) { self.errorMessage = error.localizedDescription }
+                if !(error is CancellationError) { self.errorMessage = SigningErrorLocalization.description(for: error as NSError) }
             }
         }
     }
@@ -436,7 +436,7 @@ class CertificatesViewModel: ObservableObject {
             self.alertMessage = "Active signing certificate replaced successfully."
             self.showAlert    = true
         } catch {
-            self.errorMessage = "Failed to activate certificate: \(error.localizedDescription)"
+            self.errorMessage = String(format: NSLocalizedString("Failed to activate certificate: %@", comment: ""), String(describing: error.localizedDescription))
         }
     }
 
@@ -647,17 +647,17 @@ class CertificatesViewModel: ObservableObject {
             let signable = ALTCertificate(x509: cert, privateKey: key)
             saveLocalCertificate(signable)
             self.loadCertificates(presentingViewController: nil)
-            self.alertMessage = "Successfully added private key to certificate \(cert.name)."
+            self.alertMessage = String(format: NSLocalizedString("Successfully added private key to certificate %@.", comment: ""), String(describing: cert.name))
             self.showAlert    = true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
         }
     }
     
     func clearPrivateKey(for cert: ALTX509Certificate) {
         CertificateManager.shared.saveX509Certificate(cert)
         self.loadCertificates(presentingViewController: nil)
-        self.alertMessage = "Successfully removed private key from certificate \(cert.name)."
+        self.alertMessage = String(format: NSLocalizedString("Successfully removed private key from certificate %@.", comment: ""), String(describing: cert.name))
         self.showAlert    = true
     }
     

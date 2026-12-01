@@ -142,7 +142,7 @@ struct PairingFileManagementView: View {
                             .frame(width: 7, height: 7)
                             .shadow(color: (viewModel.preferredProtocol != nil ? ledColor(for: viewModel.preferredProtocol!) : Color.gray).opacity(0.8), radius: 3)
 
-                        Text(viewModel.preferredProtocol != nil ? activeProtocolTagText(for: viewModel.preferredProtocol!) : "None")
+                        Text(viewModel.preferredProtocol != nil ? activeProtocolTagText(for: viewModel.preferredProtocol!) : NSLocalizedString("None", comment: ""))
                             .font(.system(size: 13, weight: .semibold, design: .monospaced))
                             .foregroundColor(.white)
                     }
@@ -392,7 +392,7 @@ struct PairingFileManagementView: View {
             viewModel.toggleReveal(for: fieldKey)
         } label: {
             HStack {
-                Text(label)
+                Text(NSLocalizedString(label, comment: ""))
                     .font(.system(size: 14))
                     .foregroundColor(Color.white.opacity(0.6))
                 Spacer()
@@ -408,7 +408,7 @@ struct PairingFileManagementView: View {
 
     private func infoRow(label: String, value: String, isMonospaced: Bool = false) -> some View {
         HStack {
-            Text(label)
+            Text(NSLocalizedString(label, comment: ""))
                 .font(.system(size: 14))
                 .foregroundColor(Color.white.opacity(0.6))
             Spacer()

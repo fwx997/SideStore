@@ -23,6 +23,7 @@ class SigningErrorLocalizationTests(unittest.TestCase):
             subprocess.run([
                 SWIFTC,
                 str(ROOT / "SideStore/Utils/dignostics/errors/SigningErrorLocalization.swift"),
+                str(ROOT / "SideStore/Core/Operations/Errors/OperationError.swift"),
                 str(ROOT / "scripts/tests/fixtures/signing_errors/main.swift"),
                 "-o", str(executable),
             ], check=True, timeout=90)

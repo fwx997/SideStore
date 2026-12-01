@@ -268,7 +268,7 @@ private extension ErrorLogViewController
         {
             let alertController = UIAlertController(
                 title: NSLocalizedString("Failed to Clear Error Log", comment: ""),
-                message: error.localizedDescription,
+                message: SigningErrorLocalization.description(for: error as NSError),
                 preferredStyle: .alert
             )
             alertController.addAction(.ok)

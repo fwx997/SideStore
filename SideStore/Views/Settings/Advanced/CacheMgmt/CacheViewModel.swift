@@ -169,7 +169,7 @@ class CacheViewModel: ObservableObject {
             } catch {
                 DispatchQueue.main.async {
                     self.isLoading = false
-                    self.errorMessage = error.localizedDescription
+                    self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
                 }
             }
         }

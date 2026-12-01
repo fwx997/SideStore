@@ -164,7 +164,7 @@ struct SideJITServerConfigView: View {
                 Text("Resolved Address")
                     .layoutPriority(1)
                 Spacer()
-                Text(!isServerEnabled ? "Disabled" : (resolvedAddress.isEmpty ? "Resolving…" : resolvedAddress))
+                Text(!isServerEnabled ? NSLocalizedString("Disabled", comment: "") : (resolvedAddress.isEmpty ? NSLocalizedString("Resolving…", comment: "") : resolvedAddress))
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundColor((!isServerEnabled || resolvedAddress.isEmpty) ? .secondary : .primary)
                     .lineLimit(1)
@@ -186,7 +186,7 @@ struct SideJITServerConfigView: View {
             HStack {
                 Text("Resolution Mode")
                 Spacer()
-                Text(customAddress.isEmpty ? "Auto (Bonjour mDNS)" : "Manual Override")
+                Text(customAddress.isEmpty ? NSLocalizedString("Auto (Bonjour mDNS)", comment: "") : NSLocalizedString("Manual Override", comment: ""))
                     .font(.subheadline)
                     .foregroundColor(.secondary)
             }

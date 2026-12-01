@@ -1,0 +1,20 @@
+/* Chinese interface strings for this executable bundle. */
+"%lld days" = "%lld天";
+"1 day" = "1天";
+"App" = "应用";
+"DAY" = "天";
+"DAYS" = "天";
+"Direction" = "方向";
+"Expired" = "已过期";
+"Expires in\n" = "即将过期\n";
+"Expires in %lld " = "%lld天后过期";
+"Launch app to update widget" = "打开应用以更新小组件";
+"Open SideStore" = "打开SideStore";
+"Requires %@ or later" = "需要%@或更高版本";
+"SideStore" = "SideStore";
+"Text" = "文本";
+"Unsupported iOS" = "不支持的iOS";
+"day" = "天";
+"days" = "天";
+"ID" = "标识";
+"Provide a numeric ID to identify the widget" = "输入数字标识以区分小组件";

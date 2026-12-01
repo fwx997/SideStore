@@ -517,7 +517,7 @@ struct DeveloperOptionsView: View {
                                AuthManager.shared.password == nil ||
                                CertificateManager.shared.activeCertificate == nil {
                                 if let top = UIApplication.shared.topViewController() {
-                                    let toastView = ToastView(text: NSLocalizedString("Failed to export account!", comment: ""), detailText: "Account not found or missing credentials.")
+                                    let toastView = ToastView(text: NSLocalizedString("Failed to export account!", comment: ""), detailText: NSLocalizedString("Account not found or missing credentials.", comment: ""))
                                     toastView.show(in: top)
                                 }
                             } else {
@@ -698,10 +698,10 @@ struct DeveloperOptionsView: View {
                 try await safeDumpProfiles(docsURL.path)
             }
             let fileName = URL(fileURLWithPath: zipPath).lastPathComponent
-            dumpProfilesAlertMessage = "Profiles saved to:\n\(fileName)"
+            dumpProfilesAlertMessage = String(format: NSLocalizedString("Profiles saved to:\n%@", comment: ""), String(describing: fileName))
             showDumpProfilesAlert = true
         } catch {
-            dumpProfilesAlertMessage = "Failed to dump profiles:\n\(error.localizedDescription)"
+            dumpProfilesAlertMessage = String(format: NSLocalizedString("Failed to dump profiles:\n%@", comment: ""), String(describing: error.localizedDescription))
             showDumpProfilesAlert = true
         }
     }
@@ -717,10 +717,10 @@ struct DeveloperOptionsView: View {
                 do {
                     try await ImportExport.importAccountJSON(from: url)
                     let email = AuthManager.shared.currentAppleID ?? ""
-                    let toastView = ToastView(text: NSLocalizedString("Successfully imported '\(email)'!", comment: ""), detailText: "SideStore should be fully operational!")
+                    let toastView = ToastView(text: String(format: NSLocalizedString("Successfully imported '%@'!", comment: ""), String(describing: email)), detailText: "SideStore should be fully operational!")
                     toastView.show(in: top)
                 } catch {
-                    let toastView = ToastView(text: NSLocalizedString("Failed to import account JSON!", comment: ""), detailText: error.localizedDescription)
+                    let toastView = ToastView(text: NSLocalizedString("Failed to import account JSON!", comment: ""), detailText: SigningErrorLocalization.description(for: error as NSError))
                     toastView.show(in: top)
                 }
             }
@@ -738,10 +738,10 @@ struct DeveloperOptionsView: View {
                 do {
                     try await ImportExport.importAccountJSON(from: url)
                     let email = AuthManager.shared.currentAppleID ?? ""
-                    let toastView = ToastView(text: NSLocalizedString("Successfully imported '\(email)'!", comment: ""), detailText: "SideStore should be fully operational!")
+                    let toastView = ToastView(text: String(format: NSLocalizedString("Successfully imported '%@'!", comment: ""), String(describing: email)), detailText: "SideStore should be fully operational!")
                     toastView.show(in: top)
                 } catch {
-                    let toastView = ToastView(text: NSLocalizedString("Failed to import account JSON!", comment: ""), detailText: error.localizedDescription)
+                    let toastView = ToastView(text: NSLocalizedString("Failed to import account JSON!", comment: ""), detailText: SigningErrorLocalization.description(for: error as NSError))
                     toastView.show(in: top)
                 }
             }
@@ -773,7 +773,7 @@ struct DeveloperOptionsView: View {
             TVWebFileTransferManager.shared.startExport(fileURL: tmpPath, title: "Export Account", presentingVC: top)
             #endif
         } catch {
-            let toastView = ToastView(text: NSLocalizedString("Failed to export account!", comment: ""), detailText: error.localizedDescription)
+            let toastView = ToastView(text: NSLocalizedString("Failed to export account!", comment: ""), detailText: SigningErrorLocalization.description(for: error as NSError))
             toastView.show(in: top)
         }
     }
@@ -844,7 +844,7 @@ struct DeveloperOptionsView: View {
                 }
             } catch {
                 await MainActor.run {
-                    let toastView = ToastView(text: NSLocalizedString("Failed to start EMProxy!", comment: ""), detailText: error.localizedDescription)
+                    let toastView = ToastView(text: NSLocalizedString("Failed to start EMProxy!", comment: ""), detailText: SigningErrorLocalization.description(for: error as NSError))
                     toastView.show(in: top)
                 }
             }
@@ -862,7 +862,7 @@ struct DeveloperOptionsView: View {
                 }
             } catch {
                 await MainActor.run {
-                    let toastView = ToastView(text: NSLocalizedString("Failed to stop EMProxy!", comment: ""), detailText: error.localizedDescription)
+                    let toastView = ToastView(text: NSLocalizedString("Failed to stop EMProxy!", comment: ""), detailText: SigningErrorLocalization.description(for: error as NSError))
                     toastView.show(in: top)
                 }
             }
@@ -920,11 +920,11 @@ struct DeveloperOptionsView: View {
                 let toastView = ToastView(text: title, detailText: detail)
                 toastView.show(in: top)
             } else {
-                let toastView = ToastView(text: NSLocalizedString("\(logName) Log Empty", comment: ""), detailText: "Nothing to rotate.")
+                let toastView = ToastView(text: String(format: NSLocalizedString("%@ Log Empty", comment: ""), String(describing: logName)), detailText: "Nothing to rotate.")
                 toastView.show(in: top)
             }
         } catch {
-            let toastView = ToastView(text: NSLocalizedString("Failed to Rotate Log", comment: ""), detailText: error.localizedDescription)
+            let toastView = ToastView(text: NSLocalizedString("Failed to Rotate Log", comment: ""), detailText: SigningErrorLocalization.description(for: error as NSError))
             toastView.show(in: top)
         }
     }

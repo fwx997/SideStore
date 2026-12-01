@@ -285,7 +285,7 @@ struct ProfileManagementView: View {
         .alert(isPresented: $showDeleteConfirmation) {
             Alert(
                 title: Text("Delete Local Profile?"),
-                message: Text("Are you sure you want to delete '\(profileToDelete?.name ?? "this profile")' from local storage? Any apps assigned to this profile will revert to default."),
+                message: Text(String(format: NSLocalizedString("Are you sure you want to delete '%@' from local storage? Any apps assigned to this profile will revert to default.", comment: ""), String(describing: profileToDelete?.name ?? NSLocalizedString("this profile", comment: "")))),
                 primaryButton: .destructive(Text("Delete")) {
                     if let target = profileToDelete {
                         Task {
@@ -313,12 +313,12 @@ struct ProfileManagementView: View {
             }
             SwiftUI.Button("Cancel", role: .cancel) {}
         } message: {
-            Text("'\((profileToDelete?.name ?? "This profile"))' exists on the Apple Developer Portal. Do you want to delete it from Apple's servers as well, or only delete the local cache?")
+            Text(String(format: NSLocalizedString("'%@' exists on the Apple Developer Portal. Do you want to delete it from Apple's servers as well, or only delete the local cache?", comment: ""), String(describing: (profileToDelete?.name ?? NSLocalizedString("This profile", comment: "")))))
         }
         .alert("Error", isPresented: $viewModel.showErrorAlert) {
             SwiftUI.Button("OK", role: .cancel) { viewModel.errorMessage = nil }
         } message: {
-            Text(viewModel.errorMessage ?? "An unknown error occurred.")
+            Text(viewModel.errorMessage ?? NSLocalizedString("An unknown error occurred.", comment: ""))
         }
         .confirmationDialog("Add Provisioning Profile", isPresented: $showAddOptions, titleVisibility: .visible) {
             SwiftUI.Button("Import from Files") {
@@ -529,7 +529,7 @@ private struct ProfileManagementRowView: View {
                     Image(systemName: "app.badge.checkmark")
                         .font(.system(size: 9))
                         .foregroundColor(.blue)
-                    Text("Assigned: \(assignedApps.joined(separator: ", "))")
+                    Text(String(format: NSLocalizedString("Assigned: %@", comment: ""), String(describing: assignedApps.joined(separator: ", "))))
                         .font(.system(size: 10))
                         .foregroundColor(.blue)
                         .lineLimit(1)

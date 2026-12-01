@@ -67,7 +67,7 @@ struct PrivateKeyTextInputView: View {
                                     isEditing = false
                                     errorMessage = nil
                                 } catch {
-                                    errorMessage = "Failed to read file: \(error.localizedDescription)"
+                                    errorMessage = String(format: NSLocalizedString("Failed to read file: %@", comment: ""), String(describing: error.localizedDescription))
                                 }
                             }
                         }
@@ -88,7 +88,7 @@ struct PrivateKeyTextInputView: View {
                                 viewModel.loadCertificates(presentingViewController: nil)
                                 showSuccessAlert = true
                             } catch {
-                                errorMessage = error.localizedDescription
+                                errorMessage = SigningErrorLocalization.description(for: error as NSError)
                             }
                         }
                     } label: {
@@ -139,11 +139,11 @@ struct PrivateKeyTextInputView: View {
                             isEditing = false
                             errorMessage = nil
                         } catch {
-                            errorMessage = "Failed to read file: \(error.localizedDescription)"
+                            errorMessage = String(format: NSLocalizedString("Failed to read file: %@", comment: ""), String(describing: error.localizedDescription))
                         }
                     }
                 case .failure(let error):
-                    errorMessage = "Failed to select file: \(error.localizedDescription)"
+                    errorMessage = String(format: NSLocalizedString("Failed to select file: %@", comment: ""), String(describing: error.localizedDescription))
                 }
             }
             #endif

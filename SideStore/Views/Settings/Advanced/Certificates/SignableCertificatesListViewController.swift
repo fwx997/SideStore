@@ -213,15 +213,7 @@ final class SignableCertificatesListViewController: UITableViewController {
             let validityStr = brief != nil ? "\(brief!.validFrom) - \(brief!.validUntil)" : "N/A"
             
             cell.textLabel?.numberOfLines = 0
-            cell.textLabel?.text = """
-            \(certName) [Machine: \(machineName)]\(isCurrent ? " (Current)" : "")
-            Serial: \(cert.serialNumber)
-            ID: \(cert.identifier ?? "N/A")
-            Type: \(typeStr)
-            Validity: \(validityStr)
-            Requester: \(cert.requesterEmail ?? "N/A")
-            Keys: public + private
-            """
+            cell.textLabel?.text = String(format: NSLocalizedString("\n            %@ [Machine: %@]%@\n            Serial: %@\n            ID: %@\n            Type: %@\n            Validity: %@\n            Requester: %@\n            Keys: public + private\n            ", comment: ""), String(describing: certName), String(describing: machineName), String(describing: isCurrent ? NSLocalizedString(" (Current)", comment: "") : ""), String(describing: cert.serialNumber), String(describing: cert.identifier ?? "N/A"), String(describing: typeStr), String(describing: validityStr), String(describing: cert.requesterEmail ?? "N/A"))
             cell.textLabel?.textColor = .label
             cell.textLabel?.font = .systemFont(ofSize: 12, weight: .regular)
             cell.accessoryType = isCurrent ? .checkmark : .none

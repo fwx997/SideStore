@@ -123,7 +123,7 @@ struct ConnectionConfigView: View {
                     } footer: {
                         HStack(alignment: .top, spacing: 0) {
                             Text("Note: ")
-                            Text("'Device IP' and 'RemotePair Port' are optional and if specified should match exactly as in the target VPN's config or Leave empty to prefer auto-discovery/default port \(String(AppConstants.Minimuxer.remotePairingPort)).")
+                            Text(String(format: NSLocalizedString("'Device IP' and 'RemotePair Port' are optional and if specified should match exactly as in the target VPN's config or Leave empty to prefer auto-discovery/default port %@.", comment: ""), String(describing: String(AppConstants.Minimuxer.remotePairingPort))))
                         }
                     }
                 } else {
@@ -152,7 +152,7 @@ struct ConnectionConfigView: View {
                     } footer: {
                         HStack(alignment: .top, spacing: 0) {
                             Text("Note: ")
-                            Text("'Device IP' is mandatory. 'RemotePair Port' is optional (prefers auto-discovery or default \(String(AppConstants.Minimuxer.remotePairingPort)).")
+                            Text(String(format: NSLocalizedString("'Device IP' is mandatory. 'RemotePair Port' is optional (prefers auto-discovery or default %@.", comment: ""), String(describing: String(AppConstants.Minimuxer.remotePairingPort))))
                         }
                     }
                 }
@@ -200,7 +200,7 @@ struct ConnectionConfigView: View {
             .alert("Invalid Configuration", isPresented: $showValidationErrorAlert) {
                 SwiftUI.Button("OK", role: .cancel) {}
             } message: {
-                Text(validationError ?? "Please check your configuration settings.")
+                Text(validationError ?? NSLocalizedString("Please check your configuration settings.", comment: ""))
             }
             
             if showConfirmDialog {
@@ -363,7 +363,7 @@ struct ConnectionConfigView: View {
         )
 
         return HStack {
-            Text(label)
+            Text(NSLocalizedString(label, comment: ""))
                 .foregroundColor(editable ? .primary : .gray)
             Spacer()
             TextField(label, text: proxy)

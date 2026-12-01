@@ -168,7 +168,7 @@ final class FetchSourceOperation: BaseStandaloneOperation<StandaloneOperationCon
             }
             
             let pathDescription = codingPath.map { $0.intValue?.description ?? $0.stringValue }.joined(separator: " > ")
-            let detailedMessage = "Decoding failed: \(debugDescription) at path: \(pathDescription)"
+            let detailedMessage = String(format: NSLocalizedString("Decoding failed: %@ at path: %@", comment: ""), String(describing: debugDescription), String(describing: pathDescription))
             
             throw NSError(domain: "io.sidestore.SideStore.DecodingError", code: 0, userInfo: [
                 NSLocalizedDescriptionKey: detailedMessage,

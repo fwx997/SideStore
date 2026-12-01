@@ -56,8 +56,8 @@ struct CreateManualProfileView: View {
         NavigationView {
             Form {
                 Section(footer: Text(isManualConfiguration
-                    ? "Manually select which signing certificates and test devices are authorized."
-                    : "Apple automatically provisions active certificates and devices for this App ID and platform.")) {
+                    ? NSLocalizedString("Manually select which signing certificates and test devices are authorized.", comment: "")
+                    : NSLocalizedString("Apple automatically provisions active certificates and devices for this App ID and platform.", comment: ""))) {
 
                     if viewModel.appIDs.isEmpty {
                         if viewModel.isLoading {
@@ -73,7 +73,7 @@ struct CreateManualProfileView: View {
                     } else {
                         Picker("App ID", selection: $selectedAppIDIdentifier) {
                             ForEach(viewModel.appIDs, id: \.identifier) { appID in
-                                Text(appID.name.isEmpty ? appID.bundleIdentifier : "\(appID.name) (\(appID.bundleIdentifier))")
+                                Text(appID.name.isEmpty ? appID.bundleIdentifier : String(format: NSLocalizedString("%@ (%@)", comment: ""), String(describing: appID.name), String(describing: appID.bundleIdentifier)))
                                     .tag(appID.identifier)
                             }
                         }
@@ -110,7 +110,7 @@ struct CreateManualProfileView: View {
                         Text("Certificates (\(selectedCertificateIDs.count)/\(viewModel.certificates.count))")
                         Spacer()
                         if !viewModel.certificates.isEmpty {
-                            SwiftUI.Button(selectedCertificateIDs.count == viewModel.certificates.count ? "Deselect All" : "Select All") {
+                            SwiftUI.Button(selectedCertificateIDs.count == viewModel.certificates.count ? NSLocalizedString("Deselect All", comment: "") : NSLocalizedString("Select All", comment: "")) {
                                 if selectedCertificateIDs.count == viewModel.certificates.count {
                                     selectedCertificateIDs.removeAll()
                                 } else {
@@ -152,7 +152,7 @@ struct CreateManualProfileView: View {
                                                 .foregroundColor(.secondary)
                                             let hasKey = ProfileManager.shared.hasPrivateKey(for: cert)
                                             HStack(spacing: 4) {
-                                                Text("Type: \(hasKey ? "public + private" : "public only")")
+                                                Text(String(format: NSLocalizedString("Type: %@", comment: ""), String(describing: hasKey ? NSLocalizedString("public + private", comment: "") : NSLocalizedString("public only", comment: ""))))
                                                     .font(.caption2)
                                                     .foregroundColor(hasKey ? .green : .secondary)
                                                 if hasKey {
@@ -179,7 +179,7 @@ struct CreateManualProfileView: View {
                             Text("Devices (\(selectedDeviceIDs.count)/\(filteredDevices.count))")
                             Spacer()
                             if !filteredDevices.isEmpty {
-                                SwiftUI.Button(selectedDeviceIDs.count == filteredDevices.count ? "Deselect All" : "Select All") {
+                                SwiftUI.Button(selectedDeviceIDs.count == filteredDevices.count ? NSLocalizedString("Deselect All", comment: "") : NSLocalizedString("Select All", comment: "")) {
                                     if selectedDeviceIDs.count == filteredDevices.count {
                                         selectedDeviceIDs.removeAll()
                                     } else {

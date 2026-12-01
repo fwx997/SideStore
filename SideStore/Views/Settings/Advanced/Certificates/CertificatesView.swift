@@ -120,7 +120,7 @@ struct CertificatesView: View {
         .alert("Error", isPresented: $viewModel.showErrorAlert) {
             SwiftUI.Button("OK", role: .cancel) { viewModel.errorMessage = nil }
         } message: {
-            Text(viewModel.errorMessage ?? "An unknown error occurred.")
+            Text(viewModel.errorMessage ?? NSLocalizedString("An unknown error occurred.", comment: ""))
         }
         .sheet(isPresented: $showCreateSheet) {
             CreateCertificateSheetView(
@@ -240,7 +240,7 @@ struct CertificatesView: View {
                 }
             case .failure(let error):
                 let type = fileImportMode == .certificate ? "files" : "private key"
-                viewModel.errorMessage = "Failed to select \(type): " + error.localizedDescription
+                viewModel.errorMessage = String(format: NSLocalizedString("Failed to select %@: ", comment: ""), String(describing: type)) + error.localizedDescription
             }
         }
         #endif
@@ -401,7 +401,7 @@ private struct CreateCertificateSheetView: View {
                 Section(
                     header: Text("Certificate Information"),
                     footer: Text(isPaidWarningVisible
-                        ? "This certificate type requires a paid Apple Developer account."
+                        ? NSLocalizedString("This certificate type requires a paid Apple Developer account.", comment: "")
                         : "Select the certificate type and machine name. This registers the certificate on Apple's servers and saves the private key locally.")
                 ) {
                     Picker("Certificate Type", selection: $selectedCertificateType) {

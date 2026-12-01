@@ -181,7 +181,7 @@ private struct WelcomeStep: View {
                 .frame(width: 32, height: 32)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(NSLocalizedString(title, comment: ""))
                     .font(.headline)
                 Text(description)
                     .font(.footnote)
@@ -313,10 +313,10 @@ private struct PairingFileStep: View {
                     errorMessage = nil
                     onNext()
                 } catch {
-                    errorMessage = error.localizedDescription
+                    errorMessage = SigningErrorLocalization.description(for: error as NSError)
                 }
             case let .failure(error):
-                errorMessage = error.localizedDescription
+                errorMessage = SigningErrorLocalization.description(for: error as NSError)
             }
         }
         #endif
@@ -579,7 +579,7 @@ private struct AppleIDStep: View {
                             onNext()
                         } catch {
                             if !(error is CancellationError) {
-                                errorMessage = error.localizedDescription
+                                errorMessage = SigningErrorLocalization.description(for: error as NSError)
                             }
                         }
                     }
@@ -723,7 +723,7 @@ private struct CompleteStep: View {
                 .font(.system(size: 20))
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(NSLocalizedString(title, comment: ""))
                     .font(.subheadline)
                     .fontWeight(.semibold)
 

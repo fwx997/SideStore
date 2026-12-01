@@ -27,8 +27,8 @@ struct HealthCheckView: View {
                                 .font(.title2)
                                 .fontWeight(.bold)
                             Text(viewModel.connectionMode == .localVPN
-                                 ? "All requirements met. Local device pairing & VPN tunnel active."
-                                 : "All requirements met. Local device pairing & Remote server connection active."
+                                 ? NSLocalizedString("All requirements met. Local device pairing & VPN tunnel active.", comment: "")
+                                 : NSLocalizedString("All requirements met. Local device pairing & Remote server connection active.", comment: "")
                             )
                             .font(.subheadline)
                             .foregroundColor(.secondary)
@@ -107,7 +107,7 @@ struct HealthCheckView: View {
                 HStack {
                     Text("Connection Mode")
                     Spacer()
-                    Text(viewModel.connectionMode == .localVPN ? "Local VPN" : "Remote Server")
+                    Text(viewModel.connectionMode == .localVPN ? NSLocalizedString("Local VPN", comment: "") : NSLocalizedString("Remote Server", comment: ""))
                         .foregroundColor(.secondary)
                 }
                 
@@ -118,7 +118,7 @@ struct HealthCheckView: View {
                     HStack {
                         Text("Override Status")
                         Spacer()
-                        Text(viewModel.overrideTunnelPeerEffective ? "Active" : "Inactive")
+                        Text(viewModel.overrideTunnelPeerEffective ? NSLocalizedString("Active", comment: "") : NSLocalizedString("Inactive", comment: ""))
                             .foregroundColor(viewModel.overrideTunnelPeerEffective ? .green : .secondary)
                     }
                     HStack {

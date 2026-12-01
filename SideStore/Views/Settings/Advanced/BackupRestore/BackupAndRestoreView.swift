@@ -139,7 +139,7 @@ struct BackupAndRestoreView: View {
                     self.importFilePassword = ""
                     self.showingImportPasswordAlert = true
                 } catch {
-                    showAlert(title: "Import Error", message: error.localizedDescription)
+                    showAlert(title: "Import Error", message: SigningErrorLocalization.description(for: error as NSError))
                 }
             }
         }
@@ -220,7 +220,7 @@ struct BackupAndRestoreView: View {
                     self.exportFileURL = fileURL
                 }
             } catch {
-                showAlert(title: "Export Error", message: error.localizedDescription)
+                showAlert(title: "Export Error", message: SigningErrorLocalization.description(for: error as NSError))
             }
         }
         
@@ -240,13 +240,13 @@ struct BackupAndRestoreView: View {
                 self.importedAccount = account
                 
                 if let pass = account.password, !pass.isEmpty {
-                    showAlert(title: "Account Imported", message: "Account \(account.email) imported successfully!")
+                    showAlert(title: "Account Imported", message: String(format: NSLocalizedString("Account %@ imported successfully!", comment: ""), String(describing: account.email)))
                 } else {
                     self.applePasswordInput = ""
                     self.showingApplePasswordAlert = true
                 }
             } catch {
-                showAlert(title: "Import Error", message: error.localizedDescription)
+                showAlert(title: "Import Error", message: SigningErrorLocalization.description(for: error as NSError))
             }
         }
     }
@@ -254,12 +254,12 @@ struct BackupAndRestoreView: View {
     private func performAppleSignIn() {
         guard let account = importedAccount, !applePasswordInput.isEmpty else { return }
         AuthManager.shared.password = applePasswordInput
-        showAlert(title: "Account Imported", message: "Account \(account.email) imported successfully!")
+        showAlert(title: "Account Imported", message: String(format: NSLocalizedString("Account %@ imported successfully!", comment: ""), String(describing: account.email)))
     }
 
     private func showAlert(title: String, message: String) {
-        self.alertTitle = title
-        self.alertMessage = message
+        self.alertTitle = NSLocalizedString(title, comment: "")
+        self.alertMessage = SigningErrorLocalization.localizedText(message)
         self.showingMessageAlert = true
     }
 }

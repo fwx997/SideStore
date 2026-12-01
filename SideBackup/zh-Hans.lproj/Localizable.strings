@@ -1,0 +1,22 @@
+/* Chinese interface strings for this executable bundle. */
+"%@ could not be backed up." = "无法备份%@。";
+"%@ could not be restored." = "无法恢复%@。";
+"%@ is inactive." = "%@处于未激活状态。";
+"A random error occurred." = "发生了随机错误。";
+"App" = "应用";
+"Backing up app data…" = "正在备份应用数据…";
+"Backup Error" = "备份错误";
+"Calculating size…" = "正在计算大小…";
+"Processing…" = "正在处理…";
+"Resign (or) Active %@ in SideStore to continue using it." = "请在 SideStore 中重签（或重新激活）%@以继续使用。";
+"Restoring app data…" = "正在恢复应用数据…";
+"SideBackup could not start" = "SideBackup无法启动";
+"Text" = "文本";
+"The AltStore app group could not be found." = "找不到AltStore的App组。";
+"The app group “%@” could not be found." = "找不到App组“%@”。";
+"The bundle identifier is invalid." = "bundle标识符无效。";
+"Unable to access backup." = "无法访问备份。";
+"Unable to create app group backup directory." = "无法创建App组备份目录。";
+"Unable to create backup directory." = "无法创建备份目录。";
+"Unable to read app group backup." = "无法读取App组备份。";
+"this app" = "此应用";

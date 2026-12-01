@@ -61,7 +61,7 @@ class DeveloperServicesViewModel: ObservableObject {
         } catch {
             debugLog("[DeveloperServices] loadAll failed: \(error)")
             if !(error is CancellationError) {
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             }
         }
     }
@@ -75,7 +75,7 @@ class DeveloperServicesViewModel: ObservableObject {
         } catch {
             debugLog("[DeveloperServices] fetchCertificates failed: \(error)")
             if !(error is CancellationError) {
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             }
         }
     }
@@ -90,7 +90,7 @@ class DeveloperServicesViewModel: ObservableObject {
             return true
         } catch {
             debugLog("[DeveloperServices] revokeCertificate failed: \(error)")
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -103,7 +103,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.appIDs = ids.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         } catch {
             if !(error is CancellationError) {
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             }
         }
     }
@@ -118,7 +118,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Registered App ID '\(newAppID.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -132,7 +132,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Deleted App ID '\(appID.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -148,7 +148,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Updated App Groups for '\(appID.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -162,7 +162,7 @@ class DeveloperServicesViewModel: ObservableObject {
         } catch {
             debugLog("[DeveloperServices] fetchProfiles failed: \(error)")
             if !(error is CancellationError) {
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             }
         }
     }
@@ -181,7 +181,7 @@ class DeveloperServicesViewModel: ObservableObject {
             return true
         } catch {
             debugLog("[DeveloperServices] downloadProfile failed: \(error)")
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -196,7 +196,7 @@ class DeveloperServicesViewModel: ObservableObject {
             return true
         } catch {
             debugLog("[DeveloperServices] createManualProfile failed: \(error)")
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -232,7 +232,7 @@ class DeveloperServicesViewModel: ObservableObject {
             return true
         } catch {
             debugLog("[DeveloperServices] updateProfile failed: \(error)")
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -249,7 +249,7 @@ class DeveloperServicesViewModel: ObservableObject {
             return downloaded
         } catch {
             debugLog("[DeveloperServices] downloadProfile(profile:) failed: \(error)")
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return nil
         }
     }
@@ -268,7 +268,7 @@ class DeveloperServicesViewModel: ObservableObject {
             return true
         } catch {
             debugLog("[DeveloperServices] deleteProfile failed: \(error)")
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -297,7 +297,7 @@ class DeveloperServicesViewModel: ObservableObject {
             return (deleted, failed)
         } catch {
             debugLog("[DeveloperServices] deleteAllProfiles failed: \(error)")
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return (0, 0)
         }
     }
@@ -310,7 +310,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.appGroups = groups.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         } catch {
             if !(error is CancellationError) {
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             }
         }
     }
@@ -325,7 +325,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Created App Group '\(newGroup.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -339,7 +339,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Deleted App Group '\(group.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -358,7 +358,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Updated App Group '\(updated.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -371,7 +371,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.devices = devs.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         } catch {
             if !(error is CancellationError) {
-                self.errorMessage = error.localizedDescription
+                self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             }
         }
     }
@@ -386,7 +386,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Registered Device '\(newDev.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -405,7 +405,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Renamed Device to '\(updated.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -421,7 +421,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Disabled Device '\(device.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }
@@ -436,7 +436,7 @@ class DeveloperServicesViewModel: ObservableObject {
             self.showToastMessage("Deleted Device '\(device.name)'")
             return true
         } catch {
-            self.errorMessage = error.localizedDescription
+            self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
             return false
         }
     }

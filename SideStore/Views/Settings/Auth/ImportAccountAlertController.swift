@@ -75,7 +75,7 @@ class ImportAccountAlertController: UIAlertController {
                     let account = try await ImportExport.importAccount(data, filePassword: password)
                     UserDefaults.standard.acctFileChecksum = checksum
                     let toastView = ToastView(
-                        text: NSLocalizedString("Successfully imported '\(account.email)'!", comment: ""),
+                        text: String(format: NSLocalizedString("Successfully imported '%@'!", comment: ""), String(describing: account.email)),
                         detailText: "SideStore should be fully operational!"
                     )
                     toastView.show(in: presentingVC)
@@ -83,7 +83,7 @@ class ImportAccountAlertController: UIAlertController {
                     debugLog("[ImportAccountAlertController] Failed to import account configuration: \(error)")
                     let toastView = ToastView(
                         text: NSLocalizedString("Failed to import account configuration!", comment: ""),
-                        detailText: error.localizedDescription
+                        detailText: SigningErrorLocalization.description(for: error as NSError)
                     )
                     toastView.show(in: presentingVC)
                 }

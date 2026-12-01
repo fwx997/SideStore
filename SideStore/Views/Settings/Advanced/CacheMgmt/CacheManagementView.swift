@@ -93,7 +93,7 @@ struct CacheManagementView: View {
         .alert(isPresented: $viewModel.showErrorAlert) {
             Alert(
                 title: Text("Error"),
-                message: Text(viewModel.errorMessage ?? "An unknown error occurred."),
+                message: Text(viewModel.errorMessage ?? NSLocalizedString("An unknown error occurred.", comment: "")),
                 dismissButton: .default(Text("OK"))
             )
         }

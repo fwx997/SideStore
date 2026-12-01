@@ -908,7 +908,7 @@ public struct InfoPlistCustomizationCoreView: View {
                 Section(header: Text("Value Type")) {
                     Picker("Type", selection: $newKeyType) {
                         ForEach(RawPlistType.allCases) { type in
-                            Text(type.rawValue).tag(type)
+                            Text(NSLocalizedString(type.rawValue, comment: "")).tag(type)
                         }
                     }
                     .pickerStyle(.segmented)

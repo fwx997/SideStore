@@ -127,7 +127,7 @@ struct MachOResourceViewer: View {
                                     .font(.system(size: 13, design: .monospaced))
                                     .fontWeight(.medium)
                                 Spacer()
-                                Text("offset: \(String(format: "0x%llX", seg.offset))  size: \(ByteCountFormatter.string(fromByteCount: Int64(seg.size), countStyle: .file))")
+                                Text(String(format: NSLocalizedString("offset: %@  size: %@", comment: ""), String(describing: String(format: "0x%llX", seg.offset)), String(describing: ByteCountFormatter.string(fromByteCount: Int64(seg.size), countStyle: .file))))
                                     .font(.system(size: 11, design: .monospaced))
                                     .foregroundColor(.secondary)
                             }

@@ -23,7 +23,7 @@ public final class SideStoreTopShelfProvider: TVTopShelfContentProvider {
         let items: [TVTopShelfSectionedItem] = snapshot.activeApps.map { app in
             let item = TVTopShelfSectionedItem(identifier: app.bundleIdentifier)
             let daysLeft = max(0, Calendar.current.dateComponents([.day], from: Date(), to: app.expirationDate).day ?? 0)
-            item.title = "\(app.name) (\(daysLeft)d)"
+            item.title = String(format: NSLocalizedString("%@ (%@d)", comment: ""), String(describing: app.name), String(describing: daysLeft))
             item.imageShape = .square
 
             if let iconDir = FileManager.default.altstoreSharedDirectory?.appendingPathComponent("WidgetIcons", isDirectory: true) {
@@ -42,7 +42,7 @@ public final class SideStoreTopShelfProvider: TVTopShelfContentProvider {
         }
 
         let section = TVTopShelfItemCollection(items: items)
-        section.title = "Installed Apps"
+        section.title = NSLocalizedString("Installed Apps", comment: "")
 
         let content = TVTopShelfSectionedContent(sections: [section])
         completionHandler(content)

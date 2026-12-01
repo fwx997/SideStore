@@ -43,7 +43,7 @@ struct ProfilesListView: View {
                         }
                         .padding(.vertical, 8)
                     } else {
-                        Text(searchText.isEmpty ? "No Provisioning Profiles found on Developer Portal." : "No matching Provisioning Profiles found.")
+                        Text(searchText.isEmpty ? NSLocalizedString("No Provisioning Profiles found on Developer Portal.", comment: "") : NSLocalizedString("No matching Provisioning Profiles found.", comment: ""))
                             .foregroundColor(.secondary)
                             .font(.subheadline)
                     }
@@ -116,7 +116,7 @@ struct ProfilesListView: View {
         .alert(isPresented: $showDeleteConfirmation) {
             Alert(
                 title: Text("Delete Provisioning Profile?"),
-                message: Text("Are you sure you want to delete '\(profileToDelete?.name ?? "this profile")' from the Apple Developer Portal?"),
+                message: Text("Are you sure you want to delete '\(profileToDelete?.name ?? NSLocalizedString("this profile", comment: ""))' from the Apple Developer Portal?"),
                 primaryButton: .destructive(Text("Delete")) {
                     if let target = profileToDelete {
                         Task {
@@ -135,7 +135,7 @@ struct ProfilesListView: View {
             }
             SwiftUI.Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This will permanently delete all \(viewModel.profiles.count) provisioning profile(s) for team '\(viewModel.team?.name ?? "")' on Apple's developer portal. SideStore will automatically generate fresh profiles on next app install or refresh.")
+            Text(String(format: NSLocalizedString("This will permanently delete all %@ provisioning profile(s) for team '%@' on Apple's developer portal. SideStore will automatically generate fresh profiles on next app install or refresh.", comment: ""), String(describing: viewModel.profiles.count), String(describing: viewModel.team?.name ?? "")))
         }
         .developerServicesToast(viewModel: viewModel)
     }
@@ -195,7 +195,7 @@ private struct ProfileRow: View {
                         .cornerRadius(6)
                 }
                 if let isTeam = profile.isTeamProfile {
-                    Text(isTeam ? "Xcode Managed" : "Manual")
+                    Text(isTeam ? NSLocalizedString("Xcode Managed", comment: "") : NSLocalizedString("Manual", comment: ""))
                         .font(.caption2)
                         .fontWeight(.medium)
                         .padding(.horizontal, 6)

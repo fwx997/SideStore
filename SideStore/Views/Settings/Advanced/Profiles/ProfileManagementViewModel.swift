@@ -103,7 +103,7 @@ final class ProfileManagementViewModel: ObservableObject, @unchecked Sendable {
                 await MainActor.run {
                     self.isLoading = false
                     if isPullToRefresh && !(error is CancellationError) {
-                        self.errorMessage = error.localizedDescription
+                        self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
                     }
                 }
             }
@@ -118,7 +118,7 @@ final class ProfileManagementViewModel: ObservableObject, @unchecked Sendable {
                 _ = try await DeveloperPortalProxy.shared.deleteProvisioningProfile(profileID: profileID)
             } catch {
                 await MainActor.run {
-                    self.errorMessage = "Deleted locally, but failed to delete from Developer Portal: \(error.localizedDescription)"
+                    self.errorMessage = String(format: NSLocalizedString("Deleted locally, but failed to delete from Developer Portal: %@", comment: ""), String(describing: error.localizedDescription))
                 }
             }
         }

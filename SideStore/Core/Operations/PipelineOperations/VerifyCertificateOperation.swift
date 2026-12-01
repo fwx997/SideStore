@@ -67,7 +67,7 @@ final class VerifyCertificateOperation: BasePipelineOperation<InstallAppOperatio
                 let result = await validateCertificate(lastSigningCert, portalCertificateSerials: portalCertificateSerials, signingCertificateSerial: signingCertificateSerial)
                 finalStatus = result
                 self.context.targetCertStatus = result
-                try processValidationResult(result, description: "Target bundle binary certificate", appName: appName, team: team)
+                try processValidationResult(result, description: NSLocalizedString("Target bundle binary certificate", comment: ""), appName: appName, team: team)
                 
             } else {
                 // resigning branch
@@ -81,7 +81,7 @@ final class VerifyCertificateOperation: BasePipelineOperation<InstallAppOperatio
                 let result = await validateCertificate(target.x509, portalCertificateSerials: portalCertificateSerials, signingCertificateSerial: signingCertificateSerial)
                 finalStatus = result
                 self.context.targetCertStatus = result
-                try processValidationResult(result, description: "Target signing certificate", appName: appName, team: team)
+                try processValidationResult(result, description: NSLocalizedString("Target signing certificate", comment: ""), appName: appName, team: team)
             }
             
             await self.persistStateIfChanged(bundleID: bundleID, status: finalStatus, initialStatus: initialStatus)

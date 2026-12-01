@@ -193,7 +193,7 @@ struct AppInfoView: View {
                                     Text(showResignedProfile ? "No Resigned Profile Cached" : "No Bundle Profile Found")
                                         .font(.subheadline)
                                         .foregroundColor(.secondary)
-                                    Text("Tap toggle to view \(showResignedProfile ? "bundle" : "resigned") profile")
+                                    Text(String(format: NSLocalizedString("Tap toggle to view %@ profile", comment: ""), String(describing: showResignedProfile ? NSLocalizedString("bundle", comment: "") : NSLocalizedString("resigned", comment: ""))))
                                         .font(.caption2)
                                         .foregroundColor(.secondary)
                                 }
@@ -249,7 +249,7 @@ struct AppInfoView: View {
                                     Text(showResignedInfoPlist ? "No Resigned Info.plist Cached" : "No Bundle Info.plist Found")
                                         .font(.subheadline)
                                         .foregroundColor(.secondary)
-                                    Text("Tap toggle to view \(showResignedInfoPlist ? "bundle" : "resigned") Info.plist")
+                                    Text(String(format: NSLocalizedString("Tap toggle to view %@ Info.plist", comment: ""), String(describing: showResignedInfoPlist ? NSLocalizedString("bundle", comment: "") : NSLocalizedString("resigned", comment: ""))))
                                         .font(.caption2)
                                         .foregroundColor(.secondary)
                                 }
@@ -762,7 +762,7 @@ struct ExtensionInfoView: View {
                                 Text(showResignedProfile ? "No Resigned Profile Cached" : "No Bundle Profile Found")
                                     .font(.subheadline)
                                     .foregroundColor(.secondary)
-                                Text("Tap toggle to view \(showResignedProfile ? "bundle" : "resigned") profile")
+                                Text(String(format: NSLocalizedString("Tap toggle to view %@ profile", comment: ""), String(describing: showResignedProfile ? NSLocalizedString("bundle", comment: "") : NSLocalizedString("resigned", comment: ""))))
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                             }
@@ -818,7 +818,7 @@ struct ExtensionInfoView: View {
                                 Text(showResignedInfoPlist ? "No Resigned Info.plist Cached" : "No Bundle Info.plist Found")
                                     .font(.subheadline)
                                     .foregroundColor(.secondary)
-                                Text("Tap toggle to view \(showResignedInfoPlist ? "bundle" : "resigned") Info.plist")
+                                Text(String(format: NSLocalizedString("Tap toggle to view %@ Info.plist", comment: ""), String(describing: showResignedInfoPlist ? NSLocalizedString("bundle", comment: "") : NSLocalizedString("resigned", comment: ""))))
                                     .font(.caption2)
                                     .foregroundColor(.secondary)
                             }

@@ -41,7 +41,7 @@ struct CertificatesPortalListView: View {
                         }
                         .padding(.vertical, 8)
                     } else {
-                        Text(searchText.isEmpty ? "No certificates found on Developer Portal." : "No matching certificates found.")
+                        Text(searchText.isEmpty ? NSLocalizedString("No certificates found on Developer Portal.", comment: "") : NSLocalizedString("No matching certificates found.", comment: ""))
                             .foregroundColor(.secondary)
                             .font(.subheadline)
                     }
@@ -86,7 +86,7 @@ struct CertificatesPortalListView: View {
         .alert(isPresented: $showRevokeConfirmation) {
             Alert(
                 title: Text("Revoke Certificate?"),
-                message: Text("Are you sure you want to revoke '\(certificateToRevoke?.name ?? "this certificate")' on the Apple Developer Portal? This action cannot be undone."),
+                message: Text("Are you sure you want to revoke '\(certificateToRevoke?.name ?? NSLocalizedString("this certificate", comment: ""))' on the Apple Developer Portal? This action cannot be undone."),
                 primaryButton: .destructive(Text("Revoke")) {
                     if let cert = certificateToRevoke {
                         Task {

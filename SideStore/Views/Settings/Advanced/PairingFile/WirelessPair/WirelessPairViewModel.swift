@@ -493,7 +493,7 @@ final class WirelessPairViewModel: ObservableObject {
         serviceID = nil
         port = nil
         statusText = "Waiting for connection..."
-        subStatusText = "Open Remote Pairing on your Apple TV / Vision Pro / host device to discover this server."
+        subStatusText = NSLocalizedString("Open Remote Pairing on your Apple TV / Vision Pro / host device to discover this server.", comment: "")
         
         wirelessPairing.start(
             outPath: docsPath,
@@ -515,12 +515,12 @@ final class WirelessPairViewModel: ObservableObject {
                     debugLog("[WirelessPairViewModel] startPairing() SUCCESS with device: name='\(device.name)', model='\(device.model)'")
                     self.pairedDevice = device
                     self.statusText = "Success!"
-                    self.subStatusText = "Successfully paired with \(device.name) (\(device.model))!\nPairing file saved to documents."
+                    self.subStatusText = String(format: NSLocalizedString("Successfully paired with %@ (%@)!\nPairing file saved to documents.", comment: ""), String(describing: device.name), String(describing: device.model))
                     self.shareSheetURL = URL(fileURLWithPath: device.pairingFilePath)
                     self.isShareSheetPresented = true
                 case .failure(let error):
                     debugLog("[WirelessPairViewModel] startPairing() FAILURE: error='\(error.localizedDescription)'")
-                    self.errorMessage = error.localizedDescription
+                    self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
                     self.statusText = "Pairing Failed"
                     self.subStatusText = "An error occurred during pairing."
                 }
@@ -555,7 +555,7 @@ final class WirelessPairViewModel: ObservableObject {
         serviceID = nil
         port = nil
         statusText = "Connecting to device..."
-        subStatusText = "Initiating pairing handshake on \(targetIp):\(targetPort)..."
+        subStatusText = String(format: NSLocalizedString("Initiating pairing handshake on %@:%@...", comment: ""), String(describing: targetIp), String(describing: targetPort))
         
         wirelessPairing.trigger(
             targetIp: targetIp,
@@ -578,14 +578,14 @@ final class WirelessPairViewModel: ObservableObject {
                     debugLog("[WirelessPairViewModel] triggerPairing() SUCCESS with device: name='\(device.name)', model='\(device.model)'")
                     self.pairedDevice = device
                     self.statusText = "Success!"
-                    self.subStatusText = "Successfully paired with \(device.name) (\(device.model))!\nPairing file saved to documents."
+                    self.subStatusText = String(format: NSLocalizedString("Successfully paired with %@ (%@)!\nPairing file saved to documents.", comment: ""), String(describing: device.name), String(describing: device.model))
                     self.shareSheetURL = URL(fileURLWithPath: device.pairingFilePath)
                     self.isShareSheetPresented = true
                 case .failure(let error):
                     debugLog("[WirelessPairViewModel] triggerPairing() FAILURE: error='\(error.localizedDescription)'")
-                    self.errorMessage = error.localizedDescription
+                    self.errorMessage = SigningErrorLocalization.description(for: error as NSError)
                     self.statusText = "Pairing Failed"
-                    self.subStatusText = "An error occurred during pairing: \(error.localizedDescription)"
+                    self.subStatusText = String(format: NSLocalizedString("An error occurred during pairing: %@", comment: ""), String(describing: error.localizedDescription))
                 }
                 completion?(result)
             }

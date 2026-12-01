@@ -117,7 +117,7 @@ struct ProfilePortalDetailView: View {
                                         .foregroundColor(.secondary)
                                     let hasKey = ProfileManager.shared.hasPrivateKey(for: cert)
                                     HStack(spacing: 4) {
-                                        Text("Type: \(hasKey ? "public + private" : "public only")")
+                                        Text(String(format: NSLocalizedString("Type: %@", comment: ""), String(describing: hasKey ? NSLocalizedString("public + private", comment: "") : NSLocalizedString("public only", comment: ""))))
                                             .font(.caption2)
                                             .foregroundColor(hasKey ? .green : .secondary)
                                         if hasKey {
@@ -156,7 +156,7 @@ struct ProfilePortalDetailView: View {
                 Text("Associated Devices (\(selectedDeviceIDs.count))")
                 Spacer()
                 if !viewModel.devices.isEmpty {
-                    SwiftUI.Button(selectedDeviceIDs.count >= viewModel.devices.count ? "Deselect All" : "Select All") {
+                    SwiftUI.Button(selectedDeviceIDs.count >= viewModel.devices.count ? NSLocalizedString("Deselect All", comment: "") : NSLocalizedString("Select All", comment: "")) {
                         if selectedDeviceIDs.count >= viewModel.devices.count {
                             selectedDeviceIDs.removeAll()
                         } else {
