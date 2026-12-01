@@ -167,7 +167,9 @@ jobs:
       - name: Test SideInstaller and siboot
         if: ${{ !inputs.package_only && inputs.reuse_build_run == '' }}
         working-directory: SideInstaller-build
-        run: LOCKED=1 bash scripts/test-rust.sh
+        run: |
+          LOCKED=1 bash scripts/test-rust.sh
+          cargo clippy --manifest-path rust-core/Cargo.toml --locked --all-targets -- -D warnings
       - name: Build complete SideInstaller and Minis bootstrap
         if: ${{ inputs.reuse_build_run == '' }}
         working-directory: SideInstaller-build
