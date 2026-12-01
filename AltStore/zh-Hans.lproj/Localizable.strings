@@ -1994,3 +1994,14 @@
 "Waiting for data" = "等待数据";
 "Downloading" = "正在下载";
 "Preparing update and device connection…" = "正在准备更新并连接设备…";
+
+/* Signing failures and saved error logs */
+"You are not signed in." = "尚未登录 Apple ID。请前往 SideStore 的“设置”，登录原来的 Apple ID 后再续签。";
+"Your Apple ID session has expired. Open Settings in SideStore and sign in again with the same Apple ID, then retry. If you sign out first, keep the signing certificate." = "Apple ID 登录已过期。请前往 SideStore 的“设置”，重新登录原来的 Apple ID 后再试。若需要先退出登录，请勾选“保留签名证书”。";
+"The app files needed for refresh could not be read. Open the app and retry. If this keeps happening, update the combined app or re-sign the affected app in SideStore." = "无法读取续签所需的应用文件。请打开应用后重试；若仍失败，请更新三合一应用，或在 SideStore 中对出错的应用重新签名。";
+"The app bundle could not be found: %@" = "找不到续签所需的应用文件：%@";
+"The app is in an invalid format: %@" = "应用文件无效：%@";
+"The installed host bundle does not match the app selected for refresh. Open SideStore and try again." = "当前安装的主应用与选择续签的应用不一致。请重新打开 SideStore 后重试。";
+"The cached app bundle is missing or unreadable. Unlock the device and retry; if the problem persists, re-sign or reinstall this app in SideStore." = "应用缓存缺失或无法读取。请解锁设备后重试；若仍失败，请在 SideStore 中重新签名或覆盖安装该应用。";
+"The cached bundle belongs to another app. Re-sign or reinstall the selected app in SideStore." = "缓存文件与所选应用不一致。请在 SideStore 中重新签名或覆盖安装所选应用。";
+"Technical Details" = "技术详情";

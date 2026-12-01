@@ -25,7 +25,12 @@ class ErrorDetailsViewController: UIViewController
 
             let font = self.textView.font ?? UIFont.preferredFont(forTextStyle: .body)
             let detailedDescription = error.formattedDetailedDescription(with: font)
-            self.textView.attributedText = detailedDescription
+            let summary = SigningErrorLocalization.message(for: error as NSError)
+            let description = NSMutableAttributedString(
+                string: summary + "\n\n" + NSLocalizedString("Technical Details", comment: "Error log") + "\n\n",
+                attributes: [.font: font, .foregroundColor: UIColor.label])
+            description.append(detailedDescription)
+            self.textView.attributedText = description
         }
         else
         {

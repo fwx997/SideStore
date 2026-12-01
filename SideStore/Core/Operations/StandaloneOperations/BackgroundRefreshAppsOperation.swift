@@ -201,13 +201,13 @@ final class BackgroundRefreshAppsOperation: BaseStandaloneOperation<OperationCon
                 default:
                     self.debugLog("Failed to refresh apps in background: \(opError)")
                     content.title = NSLocalizedString("Failed to Refresh Apps", comment: "")
-                    content.body = opError.localizedDescription
+                    content.body = SigningErrorLocalization.message(for: opError as NSError)
                     shouldPresentAlert = true
                 }
             } catch {
                 self.debugLog("Failed to refresh apps in background: \(error)")
                 content.title = NSLocalizedString("Failed to Refresh Apps", comment: "")
-                content.body = error.localizedDescription
+                content.body = SigningErrorLocalization.message(for: error as NSError)
                 shouldPresentAlert = true
             }
 

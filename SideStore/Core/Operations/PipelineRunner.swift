@@ -363,6 +363,10 @@ final class PipelineRunner: Sendable
             context.customBundleIdentifier = app.customBundleIdentifier
             context.targetAppBundle = ALTApplication(fileURL: app.fileURL)
         }
+
+        if case .refresh(let app) = operation {
+            try prepareRefreshBundle(for: app, context: context)
+        }
         
         context.beginInstallationHandler = { (installedApp) in
             group.beginInstallationHandler?(installedApp)
@@ -396,6 +400,30 @@ final class PipelineRunner: Sendable
                 permissionsMode: permissionsMode,
                 operationProgress: operationProgress
             )
+        }
+    }
+
+    private func prepareRefreshBundle(for app: InstalledApp, context: InstallAppOperationContext) throws {
+        // Refresh only reads bundle metadata; it does not stage or modify the
+        // running app. Self refresh must not depend on an evictable cache.
+        if context.targetsRunningStore {
+            let hostURL = CombinedAppDistribution.hostURL(for: Bundle.Info.activeBundleURL)
+            if CombinedAppDistribution.requiresCompanions(at: hostURL) {
+                try CombinedAppDistribution.validatePackage(at: hostURL)
+            }
+            guard let host = ALTApplication(fileURL: hostURL),
+                  host.bundleIdentifier == app.resignedBundleIdentifier else {
+                throw OperationError.missingAppBundle(reason: NSLocalizedString("The installed host bundle does not match the app selected for refresh. Open SideStore and try again.", comment: "Refresh bundle validation"))
+            }
+            context.targetAppBundle = host
+        }
+
+        guard let bundle = context.targetAppBundle else {
+            throw OperationError.missingAppBundle(reason: NSLocalizedString("The cached app bundle is missing or unreadable. Unlock the device and retry; if the problem persists, re-sign or reinstall this app in SideStore.", comment: "Refresh bundle validation"))
+        }
+        let identifiers = [app.bundleIdentifier, app.resignedBundleIdentifier, app.customBundleIdentifier].compactMap { $0 }
+        guard identifiers.contains(bundle.bundleIdentifier) else {
+            throw OperationError.invalidApp(reason: NSLocalizedString("The cached bundle belongs to another app. Re-sign or reinstall the selected app in SideStore.", comment: "Refresh bundle validation"))
         }
     }
 }

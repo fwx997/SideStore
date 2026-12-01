@@ -138,7 +138,7 @@ private extension ErrorLogViewController
             cell.errorCodeLabel.text = loggedError.error.localizedErrorCode
             
             let nsError = loggedError.error as NSError
-            let errorDescription = [nsError.localizedDescription, nsError.localizedRecoverySuggestion].compactMap { $0 }.joined(separator: "\n\n")
+            let errorDescription = SigningErrorLocalization.message(for: nsError)
             cell.errorDescriptionTextView.text = errorDescription
             cell.errorDescriptionTextView.maximumNumberOfLines = 5
             cell.errorDescriptionTextView.isCollapsed = !self.expandedErrorIDs.contains(loggedError.objectID)
@@ -280,7 +280,7 @@ private extension ErrorLogViewController
     {
         #if !os(tvOS)
         let nsError = loggedError.error as NSError
-        let errorMessage = [nsError.localizedDescription, nsError.localizedRecoverySuggestion].compactMap { $0 }.joined(separator: "\n\n")
+        let errorMessage = SigningErrorLocalization.message(for: nsError)
         
         UIPasteboard.general.string = errorMessage
         #endif

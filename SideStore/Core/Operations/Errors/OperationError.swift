@@ -143,7 +143,14 @@ public enum OperationError: LocalizedError, CustomNSError, Sendable, Equatable {
     }
 
     public var failureReason: String? {
-        return NSLocalizedString(self.rawDescription, comment: "")
+        switch self {
+        case .missingAppBundle(let reason):
+            return String(format: NSLocalizedString("The app bundle could not be found: %@", comment: ""), reason)
+        case .invalidApp(let reason):
+            return String(format: NSLocalizedString("The app is in an invalid format: %@", comment: ""), reason)
+        default:
+            return NSLocalizedString(self.rawDescription, comment: "")
+        }
     }
 
     public var recoverySuggestion: String? {
