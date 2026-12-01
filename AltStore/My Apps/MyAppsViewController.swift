@@ -143,7 +143,6 @@ class MyAppsViewController: UICollectionViewController
         self.registerForPreviewing(with: self, sourceView: self.collectionView)
         #endif
         
-        NotificationCenter.default.addObserver(self, selector: #selector(MyAppsViewController.didChangeAppIcon(_:)), name: UIApplication.didChangeAppIconNotification, object: nil)
         
         if minimuxerStatusCheckTask == nil {
             minimuxerStatusCheckTask = Task {
@@ -1988,28 +1987,7 @@ private extension MyAppsViewController
         }
     }
     
-    @objc func didChangeAppIcon(_ notification: Notification)
-    {
-        guard let altStoreApp = InstalledApp.fetchAltStore(in: DatabaseManager.shared.viewContext) else { return }
-        
-        // Remove previous icon from cache.
-        self.activeAppsDataSource.prefetchItemCache.removeObject(forKey: altStoreApp)
-        self.inactiveAppsDataSource.prefetchItemCache.removeObject(forKey: altStoreApp)
-        
-        if let indexPath = self.activeAppsDataSource.fetchedResultsController.indexPath(forObject: altStoreApp)
-        {
-            let indexPath = IndexPath(item: indexPath.item, section: Section.activeApps.rawValue)
-            
-            self.collectionView.reconfigureItems(at: [indexPath])
-        }
-        
-        if let indexPath = self.inactiveAppsDataSource.fetchedResultsController.indexPath(forObject: altStoreApp)
-        {
-            let indexPath = IndexPath(item: indexPath.item, section: Section.inactiveApps.rawValue)
-            
-            self.collectionView.reconfigureItems(at: [indexPath])
-        }
-    }
+
 }
 
 extension MyAppsViewController

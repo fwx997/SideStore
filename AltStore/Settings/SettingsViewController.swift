@@ -27,7 +27,7 @@ extension SettingsViewController
         case signIn
         case account
         case patreon
-        case display
+        case display // Reserved storyboard section; this build keeps the primary icon only.
         case appRefresh
         case instructions
         case techyThings
@@ -532,14 +532,7 @@ private extension SettingsViewController
             }
             
         case .display:
-            if isHeader
-            {
-                settingsHeaderFooterView.primaryLabel.text = NSLocalizedString("DISPLAY", comment: "")
-            }
-            else
-            {
-                settingsHeaderFooterView.secondaryLabel.text = NSLocalizedString("Personalize your SideStore experience by choosing an alternate app icon.", comment: "")
-            }
+            break
             
             
         case .instructions:
@@ -611,6 +604,7 @@ private extension SettingsViewController
     {
         switch section
         {
+        case .display: return true
         // case .macDirtyCow:
         //     let isHidden = !(UserDefaults.standard.isCowExploitSupported && UserDefaults.standard.isDebugModeEnabled)
         //     return isHidden
