@@ -29,6 +29,24 @@ class SigningErrorLocalizationTests(unittest.TestCase):
             ], check=True, timeout=90)
             subprocess.run([str(executable), str(bundle)], check=True, timeout=30)
 
+    def test_native_anisette_recovers_only_rejected_cached_provisioning(self):
+        fixtures = ROOT / "scripts/tests/fixtures/anisette_recovery"
+        with tempfile.TemporaryDirectory(prefix="anisette-recovery-") as temporary:
+            work = Path(temporary)
+            objects = []
+            for module in ("AnisetteKit", "SideSign"):
+                compiled = work / (module + ".o")
+                subprocess.run([SWIFTC, "-parse-as-library", "-I", str(work), "-module-name", module,
+                                "-emit-module-path", str(work / (module + ".swiftmodule")),
+                                "-emit-module", "-emit-object", str(fixtures / (module + ".swift")),
+                                "-o", str(compiled)], check=True, timeout=90)
+                objects.append(str(compiled))
+            executable = work / "anisette-recovery"
+            manager = ROOT / "SideStore/Core/Anisette/OnDeviceAnisetteManager.swift"
+            subprocess.run([SWIFTC, "-I", str(work), str(manager), str(fixtures / "Regression.swift"),
+                            *objects, "-o", str(executable)], check=True, timeout=90)
+            subprocess.run([str(executable)], check=True, timeout=30)
+
 
 if __name__ == "__main__":
     unittest.main()

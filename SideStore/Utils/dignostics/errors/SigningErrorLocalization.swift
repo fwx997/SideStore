@@ -9,6 +9,8 @@ enum SigningErrorLocalization {
         let key: String
 
         switch error.domain {
+        case "AnisetteKit.AnisetteError" where normalized.hasPrefix("ADI native error (-45061):"):
+            key = "Device Anisette could not prepare Apple sign-in data (-45061). Retry with a working internet connection. If it still fails, turn off On-Device Anisette in SideStore settings, reopen SideStore, and try again."
         case "SideSign.ServerError" where normalized.range(
             of: #"^Your session has expired\. Please log in\.(?: \(-?\d+\))?$"#,
             options: [.regularExpression, .caseInsensitive]) != nil:

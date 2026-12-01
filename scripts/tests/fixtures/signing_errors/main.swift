@@ -40,6 +40,10 @@ precondition(!unrelatedResult.contains("登录已过期") && unrelatedResult.has
 let foreign = "Your session has expired. Please log in. (-1)"
 precondition(rendered("OtherService", 3, foreign) == foreign,
              "A different service must not receive Apple ID recovery advice")
+let adi = "ADI native error (-45061): ADIOTPRequest failed (Device not provisioned (-45061)): -45061"
+let localizedADI = rendered("AnisetteKit.AnisetteError", 5, adi)
+precondition(localizedADI.contains("设备端 Anisette 未能准备 Apple 登录数据") && localizedADI.contains("-45061"))
+precondition(rendered("OtherService", 5, adi) == adi)
 precondition(rendered("SideSign.ServerError", 3, "Apple ID 登录已过期。") == "Apple ID 登录已过期。")
 
 let original = NSError(domain: "SideStore.OperationError", code: 29, userInfo: [

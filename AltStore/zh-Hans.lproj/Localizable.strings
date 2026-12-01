@@ -1071,7 +1071,7 @@
 "ONBOARDING" = "引导设置";
 "OS Version" = "系统版本";
 "Omit" = "跳过";
-"On-Device Anisette" = "设备端Anisette";
+"On-Device Anisette" = "设备端 Anisette";
 "On-Device Sideloading" = "设备端侧载";
 "Onboarding reset for next launch" = "引导流程已重置，下次启动时显示";
 "One or more apps in source “%@” are missing a marketplaceID. This most likely means they are not notarized, which is not supported by this version of SideStore." = "来源“%@”中有应用缺少 marketplaceID。这通常意味着它们未经Apple公证，而此版本的SideStore不支持此类应用。";
@@ -1998,6 +1998,7 @@
 /* Signing failures and saved error logs */
 "You are not signed in." = "尚未登录 Apple ID。请前往 SideStore 的“设置”，登录原来的 Apple ID 后再续签。";
 "Your Apple ID session has expired. Open Settings in SideStore and sign in again with the same Apple ID, then retry. If you sign out first, keep the signing certificate." = "Apple ID 登录已过期。请前往 SideStore 的“设置”，重新登录原来的 Apple ID 后再试。若需要先退出登录，请勾选“保留签名证书”。";
+"Device Anisette could not prepare Apple sign-in data (-45061). Retry with a working internet connection. If it still fails, turn off On-Device Anisette in SideStore settings, reopen SideStore, and try again." = "设备端 Anisette 未能准备 Apple 登录数据（-45061）。请确认可以联网后重试。若仍失败，请前往 SideStore 的“设置 → 高级 → 用户自定义”，关闭“设备端 Anisette”，重新打开 SideStore 后再登录。";
 "The app files needed for refresh could not be read. Open the app and retry. If this keeps happening, update the combined app or re-sign the affected app in SideStore." = "无法读取续签所需的应用文件。请打开应用后重试；若仍失败，请更新三合一应用，或在 SideStore 中对出错的应用重新签名。";
 "The app bundle could not be found: %@" = "找不到续签所需的应用文件：%@";
 "The app is in an invalid format: %@" = "应用文件无效：%@";

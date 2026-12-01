@@ -14,6 +14,7 @@ public actor OnDeviceAnisetteManager {
     public static let shared = OnDeviceAnisetteManager()
 
     private let provider: AnisetteDataManager
+    private var pendingFetch: Task<Void, Never>?
 
     private init() {
         let baseDir: URL?
@@ -44,6 +45,23 @@ public actor OnDeviceAnisetteManager {
     }
 
     public func fetchAnisetteData() async throws -> ALTAnisetteData {
+        // The native provider writes below the device identifier's provisioning
+        // directory. Serialize those writes without reusing one-time passwords.
+        let previous = pendingFetch
+        let request = Task {
+            await previous?.value
+            try Task.checkCancellation()
+            return try await self.generateAnisetteData()
+        }
+        pendingFetch = Task { _ = await request.result }
+        return try await withTaskCancellationHandler {
+            try await request.value
+        } onCancel: {
+            request.cancel()
+        }
+    }
+
+    private func generateAnisetteData() async throws -> ALTAnisetteData {
         debugLog("[OnDeviceAnisetteManager] [Fetch] Fetching on-device Anisette headers...")
 
         let identifierUUID = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
@@ -66,12 +84,15 @@ public actor OnDeviceAnisetteManager {
 
         let mode = AnisetteMode.remoteODA(sourceURL: sourceURL, fallbackURL: fallbackURL)
 
-        let (anisetteData, newAdiPb) = try await provider.fetchAnisetteData(
-            mode: mode,
-            identifier: identifierUUID,
-            existingAdiBlob: existingAdiPbData,
-            headers: headers
-        )
+        let (anisetteData, newAdiPb) = try await Self.fetchWithProvisioningRetry(existingAdiPbData) { blob in
+            try await self.provider.fetchAnisetteData(
+                mode: mode,
+                identifier: identifierUUID,
+                existingAdiBlob: blob,
+                headers: headers
+            )
+        }
+        try Task.checkCancellation()
 
         if let freshBlob = newAdiPb {
             AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
@@ -80,5 +101,15 @@ public actor OnDeviceAnisetteManager {
 
         debugLog("[OnDeviceAnisetteManager] [Fetch] SUCCESS: AnisetteData generated successfully.")
         return anisetteData
+    }
+
+    static func fetchWithProvisioningRetry<T>(_ blob: Data?, fetch: (Data?) async throws -> T) async throws -> T {
+        do {
+            return try await fetch(blob)
+        } catch AnisetteKit.AnisetteError.adiError(let code, _) where code == -45_061 && blob?.isEmpty == false {
+            try Task.checkCancellation()
+            debugLog("[OnDeviceAnisetteManager] Stored provisioning was rejected; trying fresh provisioning once.")
+            return try await fetch(nil)
+        }
     }
 }
