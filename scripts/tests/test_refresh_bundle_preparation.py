@@ -84,7 +84,7 @@ class RefreshBundlePreparationTests(unittest.TestCase):
         source = directory / "Regression.swift"
         source.write_text(production_source(), encoding="utf-8")
         cls.binary = directory / "regression"
-        command = [SWIFTC, "-parse-as-library", "-O", str(source),
+        command = [SWIFTC, "-parse-as-library", "-g", str(source),
                    str(OPERATIONS / "CombinedAppDistribution.swift"), "-o", str(cls.binary)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=120)
         if result.returncode:

@@ -1,7 +1,7 @@
 import Foundation
 import CoreFoundation
 
-enum FixtureError: Error { case expiredSession, stopAfterInspection, unexpectedStep }
+enum FixtureError: Error { case expiredSession, stopAfterInspection, unexpectedStep, expectation(String) }
 enum OperationError: Error {
     case invalidParameters(String), missingAppBundle(reason: String), invalidApp(reason: String)
 }
@@ -11,7 +11,12 @@ typealias ALTEntitlement = String
 typealias CertificateStatus = Int
 protocol OperationLogging {}
 func debugLog(_ message: String) {}
-func expect(_ condition: @autoclosure () -> Bool, _ message: String) { precondition(condition(), message) }
+func expect(_ condition: @autoclosure () -> Bool, _ message: String) throws {
+    guard condition() else {
+        FileHandle.standardError.write(Data(("Regression failed: " + message + "\n").utf8))
+        throw FixtureError.expectation(message)
+    }
+}
 
 enum Probe {
     static var root = URL(fileURLWithPath: "/unused")
@@ -86,7 +91,7 @@ final class InstalledApp: AppProtocol, @unchecked Sendable {
         bundleIdentifier = identifier; resignedBundleIdentifier = resigned; fileURL = cache
     }
     func update(provisioningProfiles: [String: ALTProvisioningProfile]) throws {
-        expect(!provisioningProfiles.isEmpty, "Refresh did not receive provisioning profiles")
+        try expect(!provisioningProfiles.isEmpty, "Refresh did not receive provisioning profiles")
     }
 }
 enum AppOperation {
@@ -338,46 +343,47 @@ func setup(_ scenario: String) throws -> AppOperation {
     }
     return .refresh(app)
 }
-func verifySuccess(_ scenario: String) {
-    expect(["host-missing", "host-corrupt", "host-stale", "other-valid"].contains(scenario), "An invalid or unfinished pipeline unexpectedly succeeded")
+func verifySuccess(_ scenario: String) throws {
+    try expect(["host-missing", "host-corrupt", "host-stale", "other-valid"].contains(scenario), "An invalid or unfinished pipeline unexpectedly succeeded")
     let context = Probe.context!
-    expect(Probe.steps == [.updateAppCertificate, .verifyCertificate, .fetchProvisioningProfiles, .cacheResignedMetadata, .refreshApp], "Production refresh order changed")
-    expect(!Probe.verifiedForResign, "Refresh unexpectedly became full signing")
-    expect(!context.usesRunningStoreBundle && !context.shouldUseRunningStoreBundle, "Refresh enabled mutable running-bundle staging")
-    expect(context.resignedAppBundle == nil && Probe.downloadCalls == 0, "Refresh downloaded or signed an IPA")
-    expect(Probe.injectedProfiles == 1, "Refresh did not inject exactly one profile")
+    try expect(Probe.steps == [.updateAppCertificate, .verifyCertificate, .fetchProvisioningProfiles, .cacheResignedMetadata, .refreshApp], "Production refresh order changed")
+    try expect(!Probe.verifiedForResign, "Refresh unexpectedly became full signing")
+    try expect(!context.usesRunningStoreBundle && !context.shouldUseRunningStoreBundle, "Refresh enabled mutable running-bundle staging")
+    try expect(context.resignedAppBundle == nil && Probe.downloadCalls == 0, "Refresh downloaded or signed an IPA")
+    try expect(Probe.injectedProfiles == 1, "Refresh did not inject exactly one profile")
     let expected = scenario == "other-valid" ? Probe.installed.fileURL : Probe.host
-    expect(Probe.profileBundles == [expected], "Profiles were fetched from the wrong bundle")
+    let paths = Probe.profileBundles.map { $0.standardizedFileURL.path }
+    try expect(paths == [expected.standardizedFileURL.path], "Profiles were fetched from the wrong bundle: \(paths), expected \(expected.path)")
 }
 func verifyFailure(_ error: Error, scenario: String) throws {
     if scenario == "session-expired" {
         guard case FixtureError.expiredSession = error else { throw error }
-        expect(Probe.steps == [.updateAppCertificate, .verifyCertificate], "Session expiry was hidden by a later profile error")
-        expect(Probe.profileBundles.isEmpty && Probe.injectedProfiles == 0, "Work continued after session expiry")
+        try expect(Probe.steps == [.updateAppCertificate, .verifyCertificate], "Session expiry was hidden by a later profile error")
+        try expect(Probe.profileBundles.isEmpty && Probe.injectedProfiles == 0, "Work continued after session expiry")
         return
     }
     if ["resign", "update", "import"].contains(scenario) {
         guard case FixtureError.stopAfterInspection = error else { throw error }
         let context = Probe.context!
         let staged = context.targetAppBundle!.fileURL
-        expect(staged != Probe.host, "A mutating pipeline selected the running host directly")
+        try expect(staged.standardizedFileURL.path != Probe.host.standardizedFileURL.path, "A mutating pipeline selected the running host directly")
         if scenario == "resign" {
-            expect(context.usesRunningStoreBundle && context.shouldUseRunningStoreBundle, "Resign did not stage the running host")
+            try expect(context.usesRunningStoreBundle && context.shouldUseRunningStoreBundle, "Resign did not stage the running host")
             let contents = try Data(contentsOf: staged.appendingPathComponent("Executable"))
-            expect(contents == Data("signed-staged-copy".utf8), "The staged signer did not run")
-            expect(Probe.profileBundles == [staged], "Resign fetched profiles from an unstaged bundle")
+            try expect(contents == Data("signed-staged-copy".utf8), "The staged signer did not run")
+            try expect(Probe.profileBundles.map { $0.standardizedFileURL.path } == [staged.standardizedFileURL.path], "Resign fetched profiles from an unstaged bundle")
         } else {
-            expect(!context.shouldUseRunningStoreBundle && Probe.downloadCalls == 1, "Update/import reused the running host")
-            expect(context.targetAppBundle!.infoPlist["fixtureMarker"] as? String == "new-update", "Update/import lost its selected bundle")
+            try expect(!context.shouldUseRunningStoreBundle && Probe.downloadCalls == 1, "Update/import reused the running host")
+            try expect(context.targetAppBundle!.infoPlist["fixtureMarker"] as? String == "new-update", "Update/import lost its selected bundle")
         }
         return
     }
     let rejected = ["host-incomplete", "host-wrong-record", "other-impersonates-host", "other-missing", "other-corrupt", "other-wrong-cache"]
     guard rejected.contains(scenario) else { throw error }
-    expect(Probe.steps.isEmpty && Probe.profileBundles.isEmpty && Probe.injectedProfiles == 0, "Invalid input reached Apple/device work")
+    try expect(Probe.steps.isEmpty && Probe.profileBundles.isEmpty && Probe.injectedProfiles == 0, "Invalid input reached Apple/device work")
     if ["other-missing", "other-corrupt"].contains(scenario) {
         guard case OperationError.missingAppBundle(let reason) = error else { throw error }
-        expect(reason.contains("re-sign or reinstall") && !reason.contains(Probe.root.path), "Missing-cache guidance is not actionable")
+        try expect(reason.contains("re-sign or reinstall") && !reason.contains(Probe.root.path), "Missing-cache guidance is not actionable")
     }
 }
 
@@ -392,12 +398,12 @@ func verifyFailure(_ error: Error, scenario: String) throws {
         let before = try snapshot(Probe.host)
         do {
             _ = try await PipelineRunner().performPipeline(for: operation, handler: PipelineExecutionHandler(), group: RefreshGroup())
-            verifySuccess(scenario)
+            try verifySuccess(scenario)
         } catch {
             try verifyFailure(error, scenario: scenario)
         }
         let after = try snapshot(Probe.host)
-        expect(after == before, "The installed host files or timestamps changed")
+        try expect(after == before, "The installed host files or timestamps changed")
         print("Refresh bundle pipeline passed: " + scenario)
     }
 }
