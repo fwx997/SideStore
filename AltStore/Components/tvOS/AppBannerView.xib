@@ -118,7 +118,7 @@
                                 <constraint firstAttribute="height" constant="31" id="Zwh-yQ-GTu"/>
                             </constraints>
                             <fontDescription key="fontDescription" type="boldSystem" pointSize="14"/>
-                            <state key="normal" title="FREE"/>
+                            <state key="normal" title="免费"/>
                         </button>
                     </subviews>
                     <edgeInsets key="layoutMargins" top="14" left="14" bottom="14" right="12"/>

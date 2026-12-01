@@ -292,8 +292,8 @@
                                                 <segmentedControl opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="top" segmentControlStyle="plain" selectedSegmentIndex="1" translatesAutoresizingMaskIntoConstraints="NO" id="DPu-zD-Als">
                                                 <rect key="frame" x="311" y="11.5" width="120" height="28"/>
                                                 <segments>
-                                                    <segment title="Off"/>
-                                                    <segment title="On"/>
+                                                    <segment title="关闭"/>
+                                                    <segment title="开启"/>
                                                 </segments>
                                                 <connections>
                                                     <action selector="toggleIsBackgroundRefreshEnabled:" destination="aMk-Xp-UL8" eventType="valueChanged" id="gK5-Wr-8Hh"/>
@@ -331,8 +331,8 @@
                                                 <segmentedControl opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="top" segmentControlStyle="plain" selectedSegmentIndex="1" translatesAutoresizingMaskIntoConstraints="NO" id="iQA-wm-5ag">
                                                 <rect key="frame" x="311" y="11.5" width="120" height="28"/>
                                                 <segments>
-                                                    <segment title="Off"/>
-                                                    <segment title="On"/>
+                                                    <segment title="关闭"/>
+                                                    <segment title="开启"/>
                                                 </segments>
                                                 <connections>
                                                     <action selector="toggleNoIdleTimeoutEnabled:" destination="aMk-Xp-UL8" eventType="valueChanged" id="WSl-Jc-g5J"/>
@@ -398,8 +398,8 @@
                                                 <segmentedControl opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="top" segmentControlStyle="plain" selectedSegmentIndex="1" translatesAutoresizingMaskIntoConstraints="NO" id="1aa-og-ZXD">
                                                 <rect key="frame" x="311" y="11.5" width="120" height="28"/>
                                                 <segments>
-                                                    <segment title="Off"/>
-                                                    <segment title="On"/>
+                                                    <segment title="关闭"/>
+                                                    <segment title="开启"/>
                                                 </segments>
                                                 <connections>
                                                     <action selector="toggleDisableAppLimit:" destination="aMk-Xp-UL8" eventType="valueChanged" id="zYc-B2-JPg"/>
@@ -795,8 +795,8 @@
                                                 <segmentedControl opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="top" segmentControlStyle="plain" selectedSegmentIndex="1" translatesAutoresizingMaskIntoConstraints="NO" id="Blb-Dp-9QF">
                                                 <rect key="frame" x="311" y="11.5" width="120" height="28"/>
                                                 <segments>
-                                                    <segment title="Off"/>
-                                                    <segment title="On"/>
+                                                    <segment title="关闭"/>
+                                                    <segment title="开启"/>
                                                 </segments>
                                                 <connections>
                                                     <action selector="toggleEnableBetaUpdates:" destination="aMk-Xp-UL8" eventType="valueChanged" id="9Ea-BQ-DAE"/>
@@ -836,7 +836,7 @@
                                                     <constraints>
                                                         <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="50" id="n1r-LA-2uh"/>
                                                     </constraints>
-                                                    <buttonConfiguration key="configuration" style="plain" title="stable" titleAlignment="trailing"/>
+                                                    <buttonConfiguration key="configuration" style="plain" title="稳定版" titleAlignment="trailing"/>
                                                 </button>
                                             </subviews>
                                             <constraints>
@@ -1286,8 +1286,8 @@
                                                 <segmentedControl opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="left" contentVerticalAlignment="top" segmentControlStyle="plain" selectedSegmentIndex="0" translatesAutoresizingMaskIntoConstraints="NO" id="fXy-wl-F5I">
                                                 <rect key="frame" x="311" y="11.5" width="120" height="28"/>
                                                 <segments>
-                                                    <segment title="Off"/>
-                                                    <segment title="On"/>
+                                                    <segment title="关闭"/>
+                                                    <segment title="开启"/>
                                                 </segments>
                                                 <connections>
                                                     <action selector="toggleEnableAppExtensionsCustomization:" destination="aMk-Xp-UL8" eventType="valueChanged" id="gtQ-5M-9Mt"/>

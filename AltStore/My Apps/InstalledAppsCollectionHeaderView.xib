@@ -23,7 +23,7 @@
                 <button opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="1000" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="roundedRect" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="iMf-wr-wRV">
                     <rect key="frame" x="274" y="23" width="81" height="32"/>
                     <fontDescription key="fontDescription" type="system" weight="medium" pointSize="16"/>
-                    <state key="normal" title="Refresh All"/>
+                    <state key="normal" title="全部续签"/>
                 </button>
             </subviews>
             <constraints>

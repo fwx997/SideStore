@@ -1,0 +1,3 @@
+"NSLocalNetworkUsageDescription" = "SideStore 使用本地网络权限来发现同一网络中的设备和服务。";
+"NSLocationWhenInUseUsageDescription" = "SideStore 仅在安装或续签任务运行期间使用定位更新，以帮助任务在后台继续。";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "SideStore 仅在安装或续签任务运行期间使用定位更新，以帮助任务在后台继续。";
