@@ -172,7 +172,7 @@ jobs:
         if: ${{ inputs.reuse_build_run == '' }}
         working-directory: SideInstaller-build
         env:
-          VERSION: 2.3.0
+          VERSION: 2.4.0
         run: |
           set -o pipefail
           export BUILD_NUMBER="$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
@@ -256,6 +256,7 @@ jobs:
             build/logs/build.log
             LiveContainer-build/build.log
             SideInstaller-build/sideinstaller-build.log
+            SideInstaller-build/build/strip-release.json
             reused-build.json
 
       - name: Prepare device-specific refresh shortcuts
