@@ -61,7 +61,7 @@ struct AppPermissionsCard<Permission: AppPermissionProtocol>: View
     }
     
     var body: some View {
-        let title = Text(NSLocalizedString(title, comment: ""))
+        let title = Text(title)
             .font(.title3)
             .bold()
             .minimumScaleFactor(0.1) // Avoid clipping during matchedGeometryEffect animation.

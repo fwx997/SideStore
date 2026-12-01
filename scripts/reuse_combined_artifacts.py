@@ -32,6 +32,44 @@ def download_artifact(artifact, destination):
     destination.write_bytes(files[0].read_bytes())
 
 
+def download_strip_receipt(artifact, destination):
+    temporary = Path("build/reused") / str(artifact["id"])
+    temporary.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["gh", "run", "download", os.environ["REUSE_BUILD_RUN"], "--repo", os.environ["GITHUB_REPOSITORY"],
+                    "--name", artifact["name"], "--dir", str(temporary)], check=True)
+    files = list(temporary.rglob("strip-release.json"))
+    if len(files) != 1:
+        raise ValueError("The reused build must contain exactly one strip receipt")
+    destination.write_bytes(files[0].read_bytes())
+
+
+def validate_strip_receipt(installer_path, receipt):
+    if receipt.get("tool") != "xcrun strip -x" or not receipt.get("files"):
+        raise ValueError("The reused strip receipt is incomplete")
+    records = receipt["files"]
+    with zipfile.ZipFile(installer_path) as archive:
+        plists = [name for name in archive.namelist() if name == "Payload/SideInstaller.app/Info.plist"
+                  or name.startswith("Payload/SideInstaller.app/") and name.endswith(".appex/Info.plist")]
+        executables = set()
+        for name in plists:
+            executable = plistlib.loads(archive.read(name))["CFBundleExecutable"]
+            if not executable or Path(executable).name != executable:
+                raise ValueError("The reused executable name is invalid")
+            executables.add(name.removeprefix("Payload/").removesuffix("Info.plist") + executable)
+        if not executables or len(records) != len(executables) or {item["path"] for item in records} != executables:
+            raise ValueError("The reused strip receipt does not cover every executable")
+        for item in records:
+            data = archive.read("Payload/" + item["path"])
+            if hashlib.sha256(data).hexdigest() != item["after_sha256"] or len(data) != item["after_bytes"]:
+                raise ValueError("The reused strip receipt belongs to a different executable")
+            if not (item["loader_invariants_preserved"] is True and item["runtime_sections_preserved"] > 0
+                    and 0 <= item["local_symbols_after"] <= item["local_symbols_before"]
+                    and item["before_bytes"] - item["after_bytes"] == item["saved_bytes"] >= 0):
+                raise ValueError("The reused strip invariants did not pass")
+    if receipt["saved_bytes"] != sum(item["saved_bytes"] for item in records):
+        raise ValueError("The reused strip size total is incorrect")
+
+
 def main():
     rebuild_sidestore = os.environ.get("REBUILD_SIDESTORE", "false") == "true"
     run_id = os.environ["REUSE_BUILD_RUN"]
@@ -60,8 +98,14 @@ def main():
         commit = archive.read("CertificateReuseBuild/source-commit.txt").decode().strip()
         if commit != os.environ["EXPECTED_SIDEINSTALLER"] or archive.testzip():
             raise ValueError("The reused installer belongs to a different source revision")
+    log_artifacts = [item for item in artifacts if item["name"] == "package-build-logs"]
+    if len(log_artifacts) != 1:
+        raise ValueError("The reused build must contain one build-log artifact")
+    strip_path = installer_path.with_name("strip-release.json")
+    download_strip_receipt(log_artifacts[0], strip_path)
+    validate_strip_receipt(installer_path, json.loads(strip_path.read_text()))
     reused_paths = [installer_path]
-    reused_ids = [installer["id"]]
+    reused_ids = [installer["id"], log_artifacts[0]["id"]]
     if not rebuild_sidestore:
         store = next(item for item in artifacts if item["name"].startswith("SideStore-") and item["name"].endswith(".ipa"))
         store_path = Path("SideStore.ipa")
@@ -77,6 +121,7 @@ def main():
     receipt = {"run_id": int(run_id), "mode": "rebuild-sidestore" if rebuild_sidestore else "host-only",
                "sidestore_source": os.environ["GITHUB_SHA"] if rebuild_sidestore else run["head_sha"],
                "sideinstaller_source": commit, "verified_steps": sorted(required), "artifacts": reused_ids,
+               "strip_receipt_sha256": hashlib.sha256(strip_path.read_bytes()).hexdigest(),
                "sha256": {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in reused_paths}}
     Path("reused-build.json").write_text(json.dumps(receipt, indent=2))
     print("Reused verified application artifacts:", receipt["mode"], commit)

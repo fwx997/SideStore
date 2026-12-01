@@ -2,6 +2,7 @@
 
 from contextlib import ExitStack
 import importlib.util
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -38,17 +39,26 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
                 "CFBundleShortVersionString": "0.7.0+" + OLD_SS_COMMIT[:8],
             }))
         self.downloaded = []
+        self.strip_bytes = json.dumps({"tool": "xcrun strip -x", "saved_bytes": 5, "files": [{
+            "path": "SideInstaller.app/SideInstaller", "before_bytes": 15, "after_bytes": 10,
+            "before_sha256": "unused", "after_sha256": hashlib.sha256(b"executable").hexdigest(),
+            "saved_bytes": 5, "loader_invariants_preserved": True, "runtime_sections_preserved": 1,
+            "local_symbols_before": 2, "local_symbols_after": 0,
+        }]}).encode()
 
     def write_installer(self, commit):
         with zipfile.ZipFile(self.installer, "w") as archive:
             archive.writestr("CertificateReuseBuild/source-commit.txt", commit)
             archive.writestr("CertificateReuseBuild/siboot-aarch64", b"verified-bootstrap-fixture")
+            archive.writestr("Payload/SideInstaller.app/Info.plist", plistlib.dumps({"CFBundleExecutable": "SideInstaller"}))
+            archive.writestr("Payload/SideInstaller.app/SideInstaller", b"executable")
 
     def run_reuse(self, rebuild=False, steps=None, git_failure=False):
         successful = SI_STEPS | SS_STEPS if steps is None else steps
         artifacts = [
             {"id": 1, "name": "SideInstaller-and-siboot"},
             {"id": 2, "name": "SideStore-original.ipa"},
+            {"id": 3, "name": "package-build-logs"},
         ]
 
         def api(path):
@@ -75,6 +85,8 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
                 stack.enter_context(mock.patch.dict(os.environ, environment))
                 stack.enter_context(mock.patch.object(REUSE, "api", side_effect=api))
                 stack.enter_context(mock.patch.object(REUSE, "download_artifact", side_effect=download))
+                stack.enter_context(mock.patch.object(REUSE, "download_strip_receipt",
+                    side_effect=lambda artifact, destination: destination.write_bytes(self.strip_bytes)))
                 git = stack.enter_context(mock.patch.object(REUSE.subprocess, "run"))
                 if git_failure:
                     git.side_effect = subprocess.CalledProcessError(1, ["git", "diff"])
@@ -93,7 +105,8 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
         self.assertEqual(git_calls, 0)
         self.assertEqual(receipt["sidestore_source"], NEW_SS_COMMIT)
         self.assertEqual(receipt["mode"], "rebuild-sidestore")
-        self.assertEqual(receipt["artifacts"], [1])
+        self.assertEqual(receipt["artifacts"], [1, 3])
+        self.assertEqual(receipt["strip_receipt_sha256"], hashlib.sha256(self.strip_bytes).hexdigest())
         copied = self.root / "SideInstaller-build/build/SideInstaller.ipa"
         self.assertEqual(copied.read_bytes(), self.installer.read_bytes())
 
@@ -132,6 +145,29 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "did not all pass"):
                 self.run_reuse(steps=steps)
         self.assertEqual(self.downloaded, [])
+
+    def test_reused_strip_receipt_must_match_actual_executable(self):
+        receipt = json.loads(self.strip_bytes)
+        receipt["files"][0]["after_sha256"] = "0" * 64
+        self.strip_bytes = json.dumps(receipt).encode()
+        with self.assertRaisesRegex(ValueError, "different executable"):
+            self.run_reuse(rebuild=True)
+        self.assertFalse((self.root / "reused-build.json").exists())
+
+    def test_reused_strip_receipt_must_cover_all_executables(self):
+        with zipfile.ZipFile(self.installer, "a") as archive:
+            archive.writestr("Payload/SideInstaller.app/PlugIns/Widget.appex/Info.plist",
+                             plistlib.dumps({"CFBundleExecutable": "Widget"}))
+            archive.writestr("Payload/SideInstaller.app/PlugIns/Widget.appex/Widget", b"widget")
+        with self.assertRaisesRegex(ValueError, "every executable"):
+            self.run_reuse(rebuild=True)
+
+    def test_reused_strip_receipt_requires_loader_validation(self):
+        receipt = json.loads(self.strip_bytes)
+        receipt["files"][0]["loader_invariants_preserved"] = False
+        self.strip_bytes = json.dumps(receipt).encode()
+        with self.assertRaisesRegex(ValueError, "invariants did not pass"):
+            self.run_reuse(rebuild=True)
 
 
 if __name__ == "__main__":

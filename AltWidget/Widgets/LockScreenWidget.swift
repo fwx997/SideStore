@@ -146,7 +146,7 @@ private struct ComplicationView: View
                         Text("\(daysRemaining)")
                             .font(.system(size: fontSize, weight: .bold, design: .rounded))
                         
-                        Text(daysRemaining == 1 ? "DAY" : NSLocalizedString("DAYS", comment: ""))
+                        Text(daysRemaining == 1 ? NSLocalizedString("DAY", comment: "") : NSLocalizedString("DAYS", comment: ""))
                             .font(.caption)
                     }
                     .fixedSize()
