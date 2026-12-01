@@ -12,8 +12,15 @@ enum Fixture {
 }
 
 extension Bundle {
-    enum Info { static let activeBundleURL = Fixture.host }
+    enum Info {
+        static let activeBundleURL = Fixture.host
+        static let activeBundleIdentifier = "com.kdt.livecontainer.TEST"
+    }
 }
+
+enum StoreApp { static let altstoreAppID = "com.kdt.livecontainer" }
+struct InstalledApp { let bundleIdentifier: String }
+func debugLog(_ message: String) {}
 
 final class ALTApplication {
     let fileURL: URL
@@ -64,11 +71,34 @@ final class DownloadHarness: @unchecked Sendable {
 }
 
 extension FileManager {
+    func uniqueTemporaryURL() -> URL { Fixture.root.appendingPathComponent(UUID().uuidString, isDirectory: true) }
+
     func unzipAppBundle(at file: URL, toDirectory directory: URL) throws -> URL {
         precondition(fileExists(atPath: file.path))
         let result = directory.appendingPathComponent("Payload/LiveContainer.app")
         try createDirectory(at: result, withIntermediateDirectories: true)
+        let build = "20261129.97.1"
+        let hostID = StoreApp.altstoreAppID
+        try writeBundle(result, identifier: hostID, extra: ["LCEmbeddedApps": ["SideStore", "SideInstaller"],
+                                                           "LCRecoveryPackageRevision": "fixture-1"], build: build)
+        try writeBundle(result.appendingPathComponent("Frameworks/SideStoreApp.framework"),
+                        identifier: "com.SideStore.SideStore")
+        try writeBundle(result.appendingPathComponent("Frameworks/SideInstallerApp.framework"),
+                        identifier: "com.frizzlem.sideinstaller")
+        for name in ["LiveProcess", "SideInstallerLiveActivity"] {
+            try writeBundle(result.appendingPathComponent("PlugIns/\(name).appex"), identifier: "\(hostID).\(name)", build: build)
+        }
         return result
+    }
+
+    private func writeBundle(_ url: URL, identifier: String, extra: [String: Any] = [:], build: String = "1") throws {
+        try createDirectory(at: url, withIntermediateDirectories: true)
+        var plist: [String: Any] = ["CFBundleIdentifier": identifier, "CFBundleExecutable": "fixture",
+                                    "CFBundleShortVersionString": "1.0", "CFBundleVersion": build]
+        plist.merge(extra) { _, value in value }
+        let info = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+        try info.write(to: url.appendingPathComponent("Info.plist"))
+        try Fixture.payload.write(to: url.appendingPathComponent("fixture"))
     }
 }
 
@@ -79,6 +109,8 @@ final class HostCache: NSObject {
     nonisolated(unsafe) static var lookupError: NSError?
     nonisolated(unsafe) static var cancel: (() -> Void)?
     nonisolated(unsafe) static var extractionFails = false
+    nonisolated(unsafe) static var automatic = true
+    nonisolated(unsafe) static var publicationFails = false
     nonisolated(unsafe) static var events: [String] = []
 
     @objc(reusePackageWithSHA256:destination:completion:)
@@ -122,6 +154,28 @@ final class HostCache: NSObject {
         try! FileManager.default.createDirectory(at: destination as URL, withIntermediateDirectories: true)
         try! Data("inner IPA".utf8).write(to: output)
         return output as NSURL
+    }
+
+    @objc(capturePackage:bundleURL:error:)
+    static func capture(_ zip: NSURL, bundle: NSURL, error: AutoreleasingUnsafeMutablePointer<NSError?>?) -> Bool {
+        events.append("capture")
+        precondition((try? Data(contentsOf: zip as URL)) == Fixture.payload)
+        precondition(FileManager.default.fileExists(atPath: (bundle as URL).path))
+        return true
+    }
+
+    @objc(publishAutomaticallyForBuild:packageRevision:completion:)
+    static func publish(_ build: NSString, revision: NSString, completion: @convention(block) (Bool, NSError?) -> Void) {
+        events.append("publish")
+        precondition(build == "20261129.97.1" && revision == "fixture-1")
+        if publicationFails {
+            completion(false, NSError(domain: "MountFailure", code: 7))
+        } else if automatic {
+            try! Fixture.payload.write(to: Fixture.shared, options: .atomic)
+            completion(true, nil)
+        } else {
+            completion(false, nil)
+        }
     }
 }
 
@@ -192,8 +246,42 @@ func makeShared() throws {
             _ = try await local.downloadIPA(from: Fixture.shared)
             precondition(local.requests == 0 && HostCache.lookups == 0)
             precondition(FileManager.default.fileExists(atPath: Fixture.shared.path))
+        case "download-only-save", "download-only-cache", "download-only-save-failure", "download-only-invalid-build":
+            try await checkDownloadOnly(CommandLine.arguments[1])
         default: preconditionFailure("Unknown scenario")
         }
         print("Passed \(CommandLine.arguments[1]) without live network requests")
+    }
+
+    private static func checkDownloadOnly(_ scenario: String) async throws {
+        try makeShared()
+        let previous = Data("previous mounted ZIP".utf8)
+        try previous.write(to: Fixture.shared)
+        try Fixture.payload.write(to: Fixture.durable)
+        HostCache.automatic = scenario != "download-only-cache"
+        HostCache.publicationFails = scenario == "download-only-save-failure"
+        let wrongBuild = scenario == "download-only-invalid-build"
+        let update = CombinedRecoveryBackup.Update(url: Fixture.remote, sha256: Fixture.hash,
+                                                   version: "1.0", build: wrongBuild ? "20261129.98" : "20261129.97.1")
+        let allowUpdate = CombinedRecoveryBackup.isAvailable(for: InstalledApp(bundleIdentifier: StoreApp.altstoreAppID))
+        precondition(allowUpdate && !CombinedRecoveryBackup.isAvailable(for: InstalledApp(bundleIdentifier: "other.app")))
+        do {
+            let result = try await CombinedRecoveryBackup.downloadUpdate(
+                update, bundleIdentifier: StoreApp.altstoreAppID, progress: Progress(totalUnitCount: 100)
+            )
+            switch (scenario, result) {
+            case ("download-only-save", .saved), ("download-only-cache", .cached), ("download-only-save-failure", .saveFailed):
+                precondition(HostCache.events == ["retain", "unpack", "capture", "publish"])
+            default: preconditionFailure("Unexpected result \(result)")
+            }
+        } catch {
+            precondition(wrongBuild && (error as NSError).code == 6)
+            precondition(HostCache.events == ["retain", "unpack"])
+        }
+        precondition(HostCache.lookups == 1)
+        let expected = scenario == "download-only-save" ? Fixture.payload : previous
+        precondition((try? Data(contentsOf: Fixture.shared)) == expected)
+        precondition((try? Data(contentsOf: Fixture.durable)) == Fixture.payload)
+        precondition(DownloadTransferStatusStore.shared.text(for: StoreApp.altstoreAppID) == nil)
     }
 }

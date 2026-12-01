@@ -568,16 +568,16 @@ private extension BrowseViewController
             // if let installedApp = app.installedApp, installedApp.isUpdateAvailable
             if let installedApp = app.installedApp, installedApp.hasUpdate
             {
-                let progress = AppManager.shared.update(installedApp, presentingViewController: self, completionHandler: finish(_:))
+                let progress = AppManager.shared.update(installedApp, presentingViewController: self) { finish($0.map { _ in () }) }
                 progressUpdateHandler(progress)
             }
             else
             {
-                let group = AppManager.shared.install(.app(app), presentingViewController: self, completionHandler: finish(_:))
+                let group = AppManager.shared.install(.app(app), presentingViewController: self) { finish($0.map { _ in () }) }
                 progressUpdateHandler(group.progress)
             }
             
-            func finish(_ result: Result<InstalledApp, Error>)
+            func finish(_ result: Result<Void, Error>)
             {
                 debugLog("BrowseViewController.finish invoked with result: \(result) for \(app.bundleIdentifier)")
                 DispatchQueue.main.async {
@@ -588,7 +588,7 @@ private extension BrowseViewController
                         let toastView = ToastView(error: error, opensLog: true)
                         toastView.show(in: self)
                         
-                    case .success: debugLog("Installed app: \(app.bundleIdentifier)")
+                    case .success: break
                     }
                     
                     UIView.performWithoutAnimation {

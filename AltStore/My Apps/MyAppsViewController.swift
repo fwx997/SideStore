@@ -475,6 +475,7 @@ private extension MyAppsViewController
             
             cell.bannerView.button.isIndicatingActivity = false
             cell.bannerView.configure(for: app, action: .update)
+            cell.bannerView.button.progress = AppManager.shared.installationProgress(for: installedApp)
             
             var versionText = latestSupportedVersion.localizedVersion
 
@@ -987,43 +988,38 @@ private extension MyAppsViewController
     {
         let point = self.collectionView.convert(sender.center, from: sender.superview)
         guard let indexPath = self.collectionView.indexPathForItem(at: point) else { return }
-        
+
         let installedApp = self.dataSource.item(at: indexPath)
-        
-        let previousProgress = AppManager.shared.installationProgress(for: installedApp)
-        guard previousProgress == nil else {
-            previousProgress?.cancel()
+        if let previousProgress = AppManager.shared.installationProgress(for: installedApp) {
+            previousProgress.cancel()
             return
         }
-        guard pendingUpdateIdentifiers.insert(installedApp.bundleIdentifier).inserted else { return }
-        
-        let progress = AppManager.shared.update(installedApp, presentingViewController: self) { (result) in
+        let bundleIdentifier = installedApp.bundleIdentifier
+        guard pendingUpdateIdentifiers.insert(bundleIdentifier).inserted else { return }
+
+        let progress = AppManager.shared.update(installedApp, presentingViewController: self) { result in
             DispatchQueue.main.async {
-                self.pendingUpdateIdentifiers.remove(installedApp.bundleIdentifier)
-                DownloadTransferStatusStore.shared.remove(for: installedApp.bundleIdentifier)
-                switch result
-                {
-                case .failure(let error) where error is CancellationError:
-                    self.collectionView.reloadItems(at: [indexPath])
-                    
+                self.pendingUpdateIdentifiers.remove(bundleIdentifier)
+                DownloadTransferStatusStore.shared.remove(for: bundleIdentifier)
+                switch result {
+                case .success(.installed):
+                    debugLog("Updated app: \(bundleIdentifier)")
+                case .success(.downloaded):
+                    self.reloadUpdateCell(at: indexPath, sender: sender)
                 case .failure(let error):
-                    ToastView(error: error, opensLog: true).show(in: self)
-                    
-                    self.collectionView.reloadItems(at: [indexPath])
-                    
-                case .success:
-                    debugLog("Updated app: \(installedApp.bundleIdentifier)")
-                    // No need to reload, since the the update cell is gone now.
+                    if !(error is CancellationError) { ToastView(error: error, opensLog: true).show(in: self) }
+                    self.reloadUpdateCell(at: indexPath, sender: sender)
                 }
-                
                 self.update()
             }
         }
-        
-        if let pillButton = sender as? PillButton
-        {
-            pillButton.progress = progress
-        }
+        (sender as? PillButton)?.progress = progress
+    }
+
+    private func reloadUpdateCell(at indexPath: IndexPath, sender: UIButton) {
+        guard let cell = collectionView.cellForItem(at: indexPath) as? UpdateCollectionViewCell,
+              cell.bannerView.button === sender else { return }
+        collectionView.reloadItems(at: [indexPath])
     }
     
     @IBAction func sideloadApp(_ sender: UIBarButtonItem)

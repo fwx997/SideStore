@@ -337,7 +337,7 @@ private extension NewsViewController
             
             if let installedApp = storeApp.installedApp, installedApp.hasUpdate
             {
-                let progress = AppManager.shared.update(installedApp, presentingViewController: self, completionHandler: finish(_:))
+                let progress = AppManager.shared.update(installedApp, presentingViewController: self) { finish($0.map { _ in () }) }
                 progressUpdateHandler(progress)
             }
             else
@@ -345,12 +345,12 @@ private extension NewsViewController
                 let group = AppManager.shared.install(
                     .app(storeApp),
                     presentingViewController: self,
-                    completionHandler: finish(_:)
+                    completionHandler: { finish($0.map { _ in () }) }
                 )
                 progressUpdateHandler(group.progress)
             }
             
-            func finish(_ result: Result<InstalledApp, Error>) -> Void
+            func finish(_ result: Result<Void, Error>) -> Void
             {
                 DispatchQueue.main.async {
                     switch result
@@ -361,7 +361,7 @@ private extension NewsViewController
                         toastView.opensErrorLog = true
                         toastView.show(in: self)
 
-                    case .success: debugLog("Installed app: \(storeApp.bundleIdentifier)")
+                    case .success: break
                     }
                     
                     UIView.performWithoutAnimation {

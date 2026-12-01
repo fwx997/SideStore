@@ -151,6 +151,12 @@ public enum InstallAppDialog {
         onConfirm: @escaping () -> Void,
         onCancel: @escaping () -> Void = {}
     ) {
+        if let installedApp = storeApp.installedApp, installedApp.hasUpdate,
+           CombinedRecoveryBackup.isAvailable(for: installedApp) {
+            onConfirm()
+            return
+        }
+
         let message = String(format: NSLocalizedString("Do you want to continue? This will install \"%@\".", comment: ""), storeApp.name)
         self.presentConfirmation(
             message: message,

@@ -693,7 +693,8 @@ extension AppViewController
             DispatchQueue.main.async {
                 switch result
                 {
-                case .success: debugLog("Updated app from AppViewController: \(installedApp.bundleIdentifier)")
+                case .success(.installed): debugLog("Updated app from AppViewController: \(installedApp.bundleIdentifier)")
+                case .success(.downloaded): break
                 case .failure(let error) where error is CancellationError: break
                 case .failure(let error):
                     let toastView = ToastView(error: error)

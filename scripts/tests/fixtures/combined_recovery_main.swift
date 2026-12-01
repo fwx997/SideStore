@@ -56,12 +56,12 @@ final class FakeHostRecovery: NSObject {
         return !fail
     }
 
-    @objc(saveAutomaticallyForBuild:packageRevision:completion:)
-    static func save(_ build: NSString, packageRevision: NSString, completion: @convention(block) (NSError?) -> Void) {
+    @objc(publishAutomaticallyForBuild:packageRevision:completion:)
+    static func save(_ build: NSString, packageRevision: NSString, completion: @convention(block) (Bool, NSError?) -> Void) {
         precondition(build == "20261128.84")
         precondition(packageRevision == "fixture-current-package")
         saves += 1
-        completion(fail ? NSError(domain: "fixture", code: 2) : nil)
+        completion(!fail, fail ? NSError(domain: "fixture", code: 2) : nil)
     }
 }
 

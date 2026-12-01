@@ -525,30 +525,83 @@ final class AppManager: ObservableObject, @unchecked Sendable
         }
     }
     
+    enum UpdateOutcome: Sendable {
+        case installed
+        case downloaded
+    }
+
     @discardableResult
+    @MainActor
     func update(_ installedApp: InstalledApp,
                 to version: AppVersion? = nil,
                 presentingViewController: UIViewController?,
-                completionHandler: @escaping (Result<InstalledApp, Error>) -> Void) -> Progress
+                completionHandler: @escaping @MainActor (Result<UpdateOutcome, Error>) -> Void) -> Progress
     {
-        debugLog("[AppManager] update() called for app: \(installedApp.bundleIdentifier)")
+
         guard let appVersion = version ?? installedApp.storeApp?.latestSupportedVersion else {
             completionHandler(.failure(OperationError.missingUpdate(appName: installedApp.name)))
             return Progress.discreteProgress(totalUnitCount: 1)
         }
-        guard appVersion as AnyObject !== installedApp else {
-            completionHandler(.failure(OperationError.invalidParameters("Make sure we never accidentally 'update' to already installed app.")))
-            return Progress.discreteProgress(totalUnitCount: 1)
+        if !AuthManager.shared.isAuthenticated, CombinedRecoveryBackup.isAvailable(for: installedApp) {
+            let update = CombinedRecoveryBackup.Update(url: appVersion.downloadURL, sha256: appVersion.sha256,
+                                                       version: appVersion.version, build: appVersion.buildVersion)
+            return downloadRecoveryUpdate(update, bundleIdentifier: installedApp.bundleIdentifier,
+                                          presentingViewController: presentingViewController, completionHandler: completionHandler)
         }
+
         let pipelineHandler = self.makePipelineHandler(presentingViewController: presentingViewController)
         let dbContext = self.getValidDbContext()
         let group = self.pipelineRunner.performSingleOperation(
-            .update(appVersion, customBundleIdentifier: installedApp.customBundleIdentifier), 
-            handler: pipelineHandler, 
-            dbContext: dbContext, 
-            completionHandler: completionHandler
-        )
+            .update(appVersion, customBundleIdentifier: installedApp.customBundleIdentifier),
+            handler: pipelineHandler,
+            dbContext: dbContext
+        ) { @Sendable result in
+            let outcome = result.map { _ in UpdateOutcome.installed }
+            Task { @MainActor in completionHandler(outcome) }
+        }
         return group.progress
+    }
+
+    @MainActor
+    private func downloadRecoveryUpdate(
+        _ update: CombinedRecoveryBackup.Update,
+        bundleIdentifier: String,
+        presentingViewController: UIViewController?,
+        completionHandler: @escaping @MainActor (Result<UpdateOutcome, Error>) -> Void
+    ) -> Progress {
+        let progress = Progress.discreteProgress(totalUnitCount: 100)
+        let current = progressLock.withLock {
+            if let existing = installationProgress[bundleIdentifier] { return existing }
+            installationProgress[bundleIdentifier] = progress
+            return progress
+        }
+        guard current === progress else {
+            completionHandler(.failure(CancellationError()))
+            return current
+        }
+
+        let task = Task { @MainActor [weak presentingViewController] in
+            let result: Result<CombinedRecoveryBackup.DownloadResult, Error>
+            do {
+                guard await CombinedUpdateNavigation.confirmDownload(from: presentingViewController) else { throw CancellationError() }
+                try Task.checkCancellation()
+                let downloaded = try await CombinedRecoveryBackup.downloadUpdate(update, bundleIdentifier: bundleIdentifier, progress: progress)
+                result = .success(downloaded)
+            } catch {
+                result = .failure(Task.isCancelled ? CancellationError() : error)
+            }
+            progressLock.withLock {
+                if installationProgress[bundleIdentifier] === progress { installationProgress[bundleIdentifier] = nil }
+            }
+            progress.cancellationHandler = nil
+            progress.completedUnitCount = progress.totalUnitCount
+            completionHandler(result.map { _ in .downloaded })
+            if case .success(let downloaded) = result {
+                CombinedUpdateNavigation.showDownloadResult(downloaded, from: presentingViewController)
+            }
+        }
+        progress.cancellationHandler = { task.cancel() }
+        return progress
     }
     
     @discardableResult

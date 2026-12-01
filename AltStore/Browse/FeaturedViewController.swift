@@ -482,16 +482,16 @@ private extension FeaturedViewController
             // if let installedApp = storeApp.installedApp, installedApp.isUpdateAvailable
             if let installedApp = storeApp.installedApp, installedApp.hasUpdate
             {
-                let progress = AppManager.shared.update(installedApp, presentingViewController: self, completionHandler: finish(_:))
+                let progress = AppManager.shared.update(installedApp, presentingViewController: self) { finish($0.map { _ in () }) }
                 progressUpdateHandler(progress)
             }
             else
             {
-                let group = AppManager.shared.install(.app(storeApp), presentingViewController: self, completionHandler: finish(_:))
+                let group = AppManager.shared.install(.app(storeApp), presentingViewController: self) { finish($0.map { _ in () }) }
                 progressUpdateHandler(group.progress)
             }
             
-            func finish(_ result: Result<InstalledApp, Error>)
+            func finish(_ result: Result<Void, Error>)
             {
                 DispatchQueue.main.async {
                     switch result
@@ -502,8 +502,7 @@ private extension FeaturedViewController
                         toastView.opensErrorLog = true
                         toastView.show(in: self)
                         
-                    case .success:
-                        debugLog("Installed app \(storeApp.bundleIdentifier) from FeaturedViewController.")
+                    case .success: break
                     }
                     
                     for indexPath in self.collectionView.indexPathsForVisibleItems

@@ -7,7 +7,6 @@
 //
 
 import Foundation
-import CryptoKit
 import UniformTypeIdentifiers
 import SideSign
 
@@ -267,22 +266,11 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
         let destination = context.temporaryDirectory.appendingPathComponent("LiveContainer-triple-local.zip")
         let id = DownloadTransferStatusStore.shared.begin(for: bundleIdentifier, phase: .checkingSavedPackage)
         localTransferID = id
-        for attempt in 0..<120 {
-            if isCancelled { throw OperationError.cancelled }
-            try Task.checkCancellation()
-            do {
-                let saved = try await CombinedRecoveryBackup.reusablePackage(sha256: sha256, destination: destination)
-                if isCancelled { throw OperationError.cancelled }
-                if saved != nil { DownloadTransferStatusStore.shared.setPhase(.usingSavedPackage, for: bundleIdentifier, id: id) }
-                else { DownloadTransferStatusStore.shared.remove(for: bundleIdentifier, id: id) }
-                return saved
-            } catch {
-                guard CombinedRecoveryBackup.isWaitingForSharedPackage(error), attempt < 119 else { throw error }
-                DownloadTransferStatusStore.shared.setPhase(.waitingForSharedPackage, for: bundleIdentifier, id: id)
-                try await Task.sleep(nanoseconds: 1_000_000_000)
-            }
+        return try await CombinedRecoveryBackup.waitForReusablePackage(
+            sha256: sha256, destination: destination, bundleIdentifier: bundleIdentifier, transferID: id
+        ) {
+            if self.isCancelled { throw OperationError.cancelled }
         }
-        throw OperationError.cancelled
     }
 
     private func prepareInstallationFile(_ file: URL) throws -> URL {
@@ -291,14 +279,7 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
         let zip = context.temporaryDirectory.appendingPathComponent("LiveContainer-triple-local.zip")
         if file.standardizedFileURL != zip.standardizedFileURL { try FileManager.default.copyItem(at: file, to: zip) }
         if let expected = context.appVersion?.sha256 {
-            let data = try Data(contentsOf: zip, options: .mappedIfSafe)
-            let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-            guard actual == expected.lowercased() else {
-                throw NSError(domain: "CombinedRecoveryPackage", code: 3,
-                              userInfo: [NSLocalizedDescriptionKey: "完整更新 ZIP 与更新源校验信息不一致，请重新检查更新。"])
-            }
-            // Retain the complete hash-checked ZIP even if extraction or later steps fail.
-            try CombinedRecoveryBackup.retainDownload(zip, sha256: expected)
+            try CombinedRecoveryBackup.retainVerifiedDownload(zip, sha256: expected)
         }
         let destination = context.temporaryDirectory.appendingPathComponent("recovery-content", isDirectory: true)
         let ipa = try CombinedRecoveryBackup.preparePackage(zip, destination: destination)
@@ -310,13 +291,12 @@ final class DownloadAppOperation: BasePipelineOperation<InstallAppOperationConte
         debugLog("[DownloadAppOperation] download started: \(downloadURL)")
         let transferID = DownloadTransferStatusStore.shared.begin(for: bundleIdentifier)
         let fileURL: URL = try await withCheckedThrowingContinuation { continuation in
-            let delegate = DownloadProgressDelegate(progress: self.progress, appID: bundleIdentifier, transferID: transferID) { result in
+            let task = DownloadProgressDelegate.makeTask(
+                from: downloadURL, progress: self.progress, appID: bundleIdentifier, transferID: transferID
+            ) { result in
                 if case .failure = result { DownloadTransferStatusStore.shared.remove(for: self.bundleIdentifier, id: transferID) }
                 continuation.resume(with: result)
             }
-            let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
-            let task = session.downloadTask(with: downloadURL)
-            delegate.task = task
             self.activeDownloadTask = task
             task.resume()
         }
@@ -406,9 +386,8 @@ extension DownloadAppOperation {
     }
 }
 
-private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    let progress: Progress
-    weak var task: URLSessionDownloadTask?
+final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+    private let progress: Progress
     private var lastLoggedPercent: Int = -1
     private var lastLogTime: CFAbsoluteTime = 0
     private var continuation: ((Result<URL, Error>) -> Void)?
@@ -417,7 +396,16 @@ private final class DownloadProgressDelegate: NSObject, URLSessionDownloadDelega
     private let appID: String
     private let transferID: UUID
     
-    init(progress: Progress, appID: String, transferID: UUID, completion: @escaping (Result<URL, Error>) -> Void) {
+    static func makeTask(
+        from url: URL, progress: Progress, appID: String, transferID: UUID,
+        completion: @escaping (Result<URL, Error>) -> Void
+    ) -> URLSessionDownloadTask {
+        let delegate = DownloadProgressDelegate(progress: progress, appID: appID, transferID: transferID, completion: completion)
+        let session = URLSession(configuration: .default, delegate: delegate, delegateQueue: nil)
+        return session.downloadTask(with: url)
+    }
+
+    private init(progress: Progress, appID: String, transferID: UUID, completion: @escaping (Result<URL, Error>) -> Void) {
         self.progress = progress
         self.appID = appID
         self.transferID = transferID

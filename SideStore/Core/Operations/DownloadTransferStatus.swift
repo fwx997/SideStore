@@ -1,7 +1,7 @@
 import Foundation
 
 struct DownloadTransferStatus: Sendable {
-    enum Phase: Sendable { case connecting, downloading, processing, checkingSavedPackage, waitingForSharedPackage, usingSavedPackage }
+    enum Phase: Sendable { case connecting, downloading, processing, checkingSavedPackage, waitingForSharedPackage, usingSavedPackage, savingPackage }
     var phase = Phase.connecting
     var received: Int64 = 0
     var expected: Int64 = 0
@@ -30,6 +30,7 @@ struct DownloadTransferStatus: Sendable {
         if phase == .checkingSavedPackage { return NSLocalizedString("Checking saved update package…", comment: "") }
         if phase == .waitingForSharedPackage { return NSLocalizedString("Waiting for the shared update package to sync…", comment: "") }
         if phase == .usingSavedPackage { return NSLocalizedString("Using saved update package…", comment: "") }
+        if phase == .savingPackage { return NSLocalizedString("Saving update package…", comment: "") }
         let size = ByteCountFormatter.string(fromByteCount: received, countStyle: .file)
         let total = expected > 0 ? " / " + ByteCountFormatter.string(fromByteCount: expected, countStyle: .file) : ""
         let idle = now - lastDataTime >= 3
