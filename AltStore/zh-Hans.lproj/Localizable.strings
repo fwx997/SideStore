@@ -2165,3 +2165,7 @@
 "%@ services found" = "已发现 %@ 个服务";
 "%@ instances" = "%@ 个实例";
 "DAY" = "天";
+
+"The previous on-device Anisette provisioning session did not finish (-45063). Close and reopen SideStore, then retry. Signing certificates are preserved." = "上一次设备端 Anisette 初始化会话未正常结束（-45063）。请关闭并重新打开 SideStore 后重试，签名证书会保留。";
+"Apple rejected the on-device Anisette provisioning request (HTTP 401). Try a configured remote Anisette server." = "Apple 拒绝了设备端 Anisette 初始化请求（HTTP 401）。请使用已配置的远程 Anisette 服务器。";
+"On-device Anisette and the configured remote servers could not prepare Apple sign-in data. On-device error: %@\nRemote error: %@" = "设备端和已配置的远程服务器都未能准备 Apple 登录数据。设备端错误：%@\n远程错误：%@";

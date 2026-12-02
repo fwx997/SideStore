@@ -15,6 +15,8 @@ public actor OnDeviceAnisetteManager {
 
     private let provider: AnisetteDataManager
     private var pendingFetch: Task<Void, Never>?
+    private var rejectedLocalProvisioning: Error?
+    private var remoteNeedsProvisioning = true
 
     private init() {
         let baseDir: URL?
@@ -62,6 +64,46 @@ public actor OnDeviceAnisetteManager {
     }
 
     private func generateAnisetteData() async throws -> ALTAnisetteData {
+        if rejectedLocalProvisioning != nil { return try await fetchRemoteAfterRejection() }
+        do {
+            return try await generateLocalAnisetteData()
+        } catch {
+            try Task.checkCancellation()
+            guard Self.canRecoverRemotely(error) else { throw error }
+            rejectedLocalProvisioning = error
+            debugLog("[OnDeviceAnisetteManager] Native provisioning was rejected. Trying the configured remote servers.")
+            return try await fetchRemoteAfterRejection()
+        }
+    }
+
+    private func fetchRemoteAfterRejection() async throws -> ALTAnisetteData {
+        do {
+            let result = try await AnisetteProvider.fetchRemote(ignoreStoredBlob: remoteNeedsProvisioning)
+            remoteNeedsProvisioning = false
+            return result
+        } catch {
+            try Task.checkCancellation()
+            if error is CancellationError { throw error }
+            let description = NSLocalizedString("On-device Anisette and the configured remote servers could not prepare Apple sign-in data. On-device error: %@\nRemote error: %@", comment: "")
+            throw NSError(domain: "SideStore.AnisetteFallback", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: String(format: description, rejectedLocalProvisioning?.localizedDescription ?? "", error.localizedDescription),
+                NSUnderlyingErrorKey: error
+            ])
+        }
+    }
+
+    static func canRecoverRemotely(_ error: Error) -> Bool {
+        switch error {
+        case AnisetteKit.AnisetteError.httpError(let status, let message):
+            return status == 401 && message == "Apple PTM/TK endpoint returned HTTP 401"
+        case AnisetteKit.AnisetteError.adiError(let code, _):
+            return code == -45_061 || code == -45_063
+        default:
+            return false
+        }
+    }
+
+    private func generateLocalAnisetteData() async throws -> ALTAnisetteData {
         debugLog("[OnDeviceAnisetteManager] [Fetch] Fetching on-device Anisette headers...")
 
         let identifierUUID = await AnisetteConfigManager.shared.resolveDeviceIdentifier()

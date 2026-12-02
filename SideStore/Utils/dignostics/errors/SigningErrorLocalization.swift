@@ -11,6 +11,10 @@ enum SigningErrorLocalization {
         switch error.domain {
         case "AnisetteKit.AnisetteError" where normalized.hasPrefix("ADI native error (-45061):"):
             key = "Device Anisette could not prepare Apple sign-in data (-45061). Retry with a working internet connection. If it still fails, turn off On-Device Anisette in SideStore settings, reopen SideStore, and try again."
+        case "AnisetteKit.AnisetteError" where normalized.hasPrefix("ADI native error (-45063):"):
+            key = "The previous on-device Anisette provisioning session did not finish (-45063). Close and reopen SideStore, then retry. Signing certificates are preserved."
+        case "AnisetteKit.AnisetteError" where normalized == "HTTP error (401): Apple PTM/TK endpoint returned HTTP 401":
+            key = "Apple rejected the on-device Anisette provisioning request (HTTP 401). Try a configured remote Anisette server."
         case "SideSign.ServerError" where normalized.range(
             of: #"^Your session has expired\. Please log in\.(?: \(-?\d+\))?$"#,
             options: [.regularExpression, .caseInsensitive]) != nil:

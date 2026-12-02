@@ -170,6 +170,7 @@ jobs:
         run: |
           LOCKED=1 bash scripts/test-rust.sh
           cargo clippy --manifest-path rust-core/Cargo.toml --locked --all-targets -- -D warnings
+          cargo clippy --manifest-path bootstrap/Cargo.toml --locked --all-targets -- -D warnings
       - name: Build complete SideInstaller and Minis bootstrap
         if: ${{ inputs.reuse_build_run == '' }}
         working-directory: SideInstaller-build

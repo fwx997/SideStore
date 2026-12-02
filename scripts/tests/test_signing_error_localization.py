@@ -6,6 +6,8 @@ import subprocess
 import tempfile
 import unittest
 
+from test_combined_distribution import method
+
 
 ROOT = Path(__file__).resolve().parents[2]
 SWIFTC = shutil.which("swiftc")
@@ -43,9 +45,16 @@ class SigningErrorLocalizationTests(unittest.TestCase):
                 objects.append(str(compiled))
             executable = work / "anisette-recovery"
             manager = ROOT / "SideStore/Core/Anisette/OnDeviceAnisetteManager.swift"
-            subprocess.run([SWIFTC, "-I", str(work), str(manager), str(fixtures / "Regression.swift"),
+            config = (ROOT / "SideStore/Core/Anisette/AnisetteConfigManager.swift").read_text(encoding="utf-8")
+            headers = work / "Headers.swift"
+            headers.write_text("import Foundation\nimport AnisetteKit\nimport SideSign\nextension HeaderHarness {\n" +
+                               method(config, "public func makeRequestHeaders(").replace("public func", "func", 1) +
+                               "\n}\n", encoding="utf-8")
+            subprocess.run([SWIFTC, "-I", str(work), str(manager), str(headers), str(fixtures / "Regression.swift"),
                             *objects, "-o", str(executable)], check=True, timeout=90)
             subprocess.run([str(executable)], check=True, timeout=30)
+            for scenario in ("http401", "pending", "remote-failure", "remote-cancelled"):
+                subprocess.run([str(executable), scenario], check=True, timeout=30)
 
 
 if __name__ == "__main__":

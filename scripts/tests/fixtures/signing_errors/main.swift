@@ -44,6 +44,12 @@ let adi = "ADI native error (-45061): ADIOTPRequest failed (Device not provision
 let localizedADI = rendered("AnisetteKit.AnisetteError", 5, adi)
 precondition(localizedADI.contains("设备端 Anisette 未能准备 Apple 登录数据") && localizedADI.contains("-45061"))
 precondition(rendered("OtherService", 5, adi) == adi)
+let pending = "ADI native error (-45063): ADIProvisioningStart failed (Pending ADI session (-45063)): -45063"
+let pendingText = rendered("AnisetteKit.AnisetteError", 5, pending)
+precondition(pendingText.contains("初始化会话未正常结束") && pendingText.contains("-45063"))
+let rejected = "HTTP error (401): Apple PTM/TK endpoint returned HTTP 401"
+precondition(rendered("AnisetteKit.AnisetteError", 5, rejected).contains("Apple 拒绝了设备端 Anisette"))
+precondition(rendered("OtherService", 5, rejected) == rejected)
 precondition(rendered("SideSign.ServerError", 3, "Apple ID 登录已过期。") == "Apple ID 登录已过期。")
 
 let original = NSError(domain: "SideStore.OperationError", code: 29, userInfo: [

@@ -1,0 +1,219 @@
+diff --git a/Sources/Anisette/AnisetteDataManager.swift b/Sources/Anisette/AnisetteDataManager.swift
+--- a/Sources/Anisette/AnisetteDataManager.swift
++++ b/Sources/Anisette/AnisetteDataManager.swift
+@@ -242,6 +242,8 @@
+     public var activeMode: AnisetteMode?
+     public let baseAnisetteDirectory: URL
+     private var localProvider: AnisetteClient?
++    private let localRoutingInfoLock = NSLock()
++    private var localRoutingInfo: [UUID: String] = [:]
+     private var isCaching: Bool = false
+ 
+     private struct RemoteAnisetteCacheEntry {
+@@ -435,15 +437,27 @@
+ 
+         let clientInfo = headers?.clientInfo ?? Constants.Anisette.defaultClientInfo
+         let client = try await getClient(for: resolvedMode, clientInfo: clientInfo)
++        var requestHeaders = headers
++        if client.provider.requiresLocalLibraries {
++            var localHeaders = headers ?? AnisetteRequestHeaders()
++            if localHeaders.routingInfo == nil {
++                localHeaders.routingInfo = localRoutingInfoLock.withLock { localRoutingInfo[identifier] }
++            }
++            requestHeaders = localHeaders
++        }
+ 
+         do {
+             let (rawHeaders, newBlob) = try await client.getAnisetteData(
+                 identifier: identifier,
+                 storage: .memory(existingBlob: existingAdiBlob),
+-                headers: headers
++                headers: requestHeaders
+             )
+ 
+             let anisetteData = try Self.validateAndCreateAnisetteData(from: rawHeaders)
++            if client.provider.requiresLocalLibraries {
++                // Keep routing information across request-owned clients, never one-time passwords.
++                localRoutingInfoLock.withLock { localRoutingInfo[identifier] = anisetteData.routingInfo }
++            }
+ 
+             if case .remote(let serverURL) = resolvedMode {
+                 remoteCache = RemoteAnisetteCacheEntry(
+@@ -457,6 +471,8 @@
+ 
+             return (anisetteData, newBlob)
+         } catch {
++            // A failed Apple finish request must release only this request's ADI session.
++            (client.provider as? any AnisetteProvisioningCleanup)?.cancelPendingProvisioning()
+             if case .remote(let serverURL) = resolvedMode, remoteCache?.serverURL == serverURL {
+                 remoteCache = nil
+             }
+@@ -486,14 +502,7 @@
+         case .localODA(let libDir, let prov):
+             let targetProvDir = prov ?? provisioningDir
+             try FileManager.default.createDirectory(at: targetProvDir, withIntermediateDirectories: true)
+-            return try AnisetteClient(
+-                provisioningDir: targetProvDir,
+-                clientInfo: clientInfo,
+-                userAgent: Constants.Anisette.defaultUserAgent,
+-                lookupURL: Constants.Anisette.URLs.grandSlamLookup,
+-                requiredLibraries: Constants.Anisette.Libraries.requiredNames,
+-                libraryDirectoryResolver: { libDir }
+-            )
++            return try makeLocalClient(libraryDirectory: libDir, provisioningDirectory: targetProvDir, clientInfo: clientInfo)
+ 
+         case .remoteODA(let sourceURL, let fallbackURL):
+             try FileManager.default.createDirectory(at: libsDir, withIntermediateDirectories: true)
+@@ -501,8 +510,21 @@
+             if !AnisetteClient.validateLibrariesExist(at: libsDir, requiredLibraries: Constants.Anisette.Libraries.requiredNames) {
+                 try await setupFromRemote(serverSourceURL: sourceURL, fallbackODAURL: fallbackURL, clientInfo: clientInfo)
+             }
+-            return try await ensureProviderLoaded(clientInfo: clientInfo)
+-        }
++            return try makeLocalClient(libraryDirectory: libsDir, provisioningDirectory: provisioningDir, clientInfo: clientInfo)
++        }
++    }
++
++    private func makeLocalClient(libraryDirectory: URL, provisioningDirectory: URL, clientInfo: String) throws -> AnisetteClient {
++        // A provider belongs to one fetch, so a concurrent failure cannot cancel another fetch.
++        try AnisetteClient(
++            provisioningDir: provisioningDirectory,
++            clientInfo: clientInfo,
++            userAgent: Constants.Anisette.defaultUserAgent,
++            lookupURL: Constants.Anisette.URLs.grandSlamLookup,
++            requiredLibraries: Constants.Anisette.Libraries.requiredNames,
++            provider: ManagedLocalAnisetteDataProvider(),
++            libraryDirectoryResolver: { libraryDirectory }
++        )
+     }
+ 
+     public func fetchAnisetteDataWithFailover(
+@@ -525,6 +547,7 @@
+         debugLog("[Anisette Failover] Starting failover across \(servers.count) servers (start index: \(start))...")
+ 
+         for triedCount in 0..<servers.count {
++            try Task.checkCancellation()
+             let currentIndex = (start + triedCount) % servers.count
+             let serverURL = servers[currentIndex]
+             debugLog("[Anisette Failover] Attempting server [\(triedCount + 1)/\(servers.count)]: \(serverURL.absoluteString)...")
+@@ -536,10 +559,13 @@
+                     headers: headers,
+                     onError: onError
+                 )
++                try Task.checkCancellation()
+                 debugLog("[Anisette Failover] Successfully acquired Anisette data from \(serverURL.absoluteString)")
+                 onSuccess?(serverURL)
+                 return result
+             } catch {
++                try Task.checkCancellation()
++                if error is CancellationError { throw error }
+                 lastError = error
+                 debugLog("[Anisette Failover] Server [\(triedCount + 1)/\(servers.count)] '\(serverURL.absoluteString)' failed: \(error.localizedDescription)")
+             }
+diff --git a/Sources/Anisette/RemoteAnisetteDataProvider.swift b/Sources/Anisette/RemoteAnisetteDataProvider.swift
+--- a/Sources/Anisette/RemoteAnisetteDataProvider.swift
++++ b/Sources/Anisette/RemoteAnisetteDataProvider.swift
+@@ -9,7 +9,7 @@
+ import Foundation
+ import AnisetteKit
+ 
+-public struct RemoteAnisetteDataProvider: AnisetteDataProvider, Sendable {
++public struct RemoteAnisetteDataProvider: AnisetteDataProvider, AnisetteProvisioningCleanup, Sendable {
+     public var requiresLocalLibraries: Bool { false }
+ 
+     public let serverURL: URL
+@@ -44,7 +44,7 @@
+         }
+     }
+ 
+-    private static let sessionManager = ProvisioningSessionManager()
++    private let sessionManager = ProvisioningSessionManager()
+ 
+     public init(serverURL: URL) {
+         self.serverURL = serverURL
+@@ -146,7 +146,7 @@
+                           let cpimData = Data(base64Encoded: cpimBase64) else {
+                         throw AnisetteError.badServerResponse(statusCode: -1, payload: "Missing or invalid cpim in GiveEndProvisioningData")
+                     }
+-                    let sessionKey = Self.sessionManager.store(webSocketTask)
++                    let sessionKey = sessionManager.store(webSocketTask)
+                     return (cpimData, sessionKey)
+ 
+                 default:
+@@ -168,7 +168,7 @@
+         ptm: [UInt8],
+         tk: [UInt8]
+     ) async throws -> Data {
+-        guard let webSocketTask = Self.sessionManager.retrieve(for: session) else {
++        guard let webSocketTask = sessionManager.retrieve(for: session) else {
+             throw AnisetteError.badServerResponse(statusCode: -1, payload: "Active WebSocket session not found for id \(session)")
+         }
+         defer {
+@@ -198,6 +198,10 @@
+                 throw AnisetteError.badServerResponse(statusCode: -1, payload: "Remote provisioning end error: \(msg)")
+             }
+         }
++    }
++
++    func cancelPendingProvisioning() {
++        sessionManager.cancelAll()
+     }
+ 
+     private func sendWebSocketJSON(_ dict: [String: String], to webSocketTask: URLSessionWebSocketTask) async throws {
+diff --git a/Sources/Anisette/ManagedLocalAnisetteDataProvider.swift b/Sources/Anisette/ManagedLocalAnisetteDataProvider.swift
+new file mode 100644
+--- /dev/null
++++ b/Sources/Anisette/ManagedLocalAnisetteDataProvider.swift
+@@ -0,0 +1,52 @@
++import Foundation
++import AnisetteKit
++import anisette_core
++
++protocol AnisetteProvisioningCleanup {
++    func cancelPendingProvisioning()
++}
++
++/// Owns a single fetch's native provisioning session through the Apple HTTP exchange.
++final class ManagedLocalAnisetteDataProvider: AnisetteDataProvider, AnisetteProvisioningCleanup, @unchecked Sendable {
++    #if os(macOS)
++    private let native = NativeAnisetteDataProvider()
++    #else
++    private let native = UnicornAnisetteDataProvider()
++    #endif
++    private let lock = NSLock()
++    private var pending: (library: String, directory: String, identifier: [UInt8], session: UInt32)?
++
++    var requiresLocalLibraries: Bool { true }
++
++    func getAnisetteHeaders(libDir: String, provisioningDir: String, identifier: [UInt8], adiPb: [UInt8]) throws -> AnisetteDataResponse {
++        try native.getAnisetteHeaders(libDir: libDir, provisioningDir: provisioningDir, identifier: identifier, adiPb: adiPb)
++    }
++
++    func startProvision(libDir: String, provisioningDir: String, identifier: [UInt8], spim: [UInt8]) throws -> (cpim: Data, session: UInt32) {
++        let result = try native.startProvision(libDir: libDir, provisioningDir: provisioningDir, identifier: identifier, spim: spim)
++        lock.withLock { pending = (libDir, provisioningDir, identifier, result.session) }
++        return result
++    }
++
++    func endProvision(libDir: String, provisioningDir: String, identifier: [UInt8], session: UInt32, ptm: [UInt8], tk: [UInt8]) throws -> Data {
++        let blob = try native.endProvision(libDir: libDir, provisioningDir: provisioningDir, identifier: identifier, session: session, ptm: ptm, tk: tk)
++        lock.withLock { pending = nil }
++        return blob
++    }
++
++    func cancelPendingProvisioning() {
++        let owned = lock.withLock {
++            defer { pending = nil }
++            return pending
++        }
++        guard let owned else { return }
++        #if os(macOS)
++        let result = cancel_provision_c(owned.library, owned.directory, owned.identifier, owned.session)
++        #else
++        let result = cancel_provision_uc(owned.library, owned.directory, owned.identifier, owned.session)
++        #endif
++        if result != 0 {
++            debugLog("[AnisetteDataManager] Failed to cancel this request's native provisioning session (\(result)).")
++        }
++    }
++}

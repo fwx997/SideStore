@@ -3,6 +3,13 @@ import Foundation
 
 public struct ALTAnisetteData: Sendable {
     public let request: Int
+    public init(request: Int) { self.request = request }
+}
+
+public enum Constants {
+    public enum Anisette {
+        public static let defaultClientInfo = "<MacBookPro18,3> <macOS;26.6;25F84> <com.apple.AuthKit/1 (com.apple.akd/1.0)>"
+    }
 }
 
 public enum AnisetteMode: Sendable {
@@ -11,6 +18,7 @@ public enum AnisetteMode: Sendable {
 
 public final class AnisetteDataManager: Sendable {
     public static let fixture = Fixture()
+    public static let sharedForTest = AnisetteDataManager(baseDirectory: nil)
     public let baseAnisetteDirectory = URL(fileURLWithPath: "/unused-fixture-directory")
     public var libsDir: URL { baseAnisetteDirectory }
     public var provisioningDir: URL { baseAnisetteDirectory }
