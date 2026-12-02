@@ -98,21 +98,21 @@ final class ShortcutRefreshExecution: @unchecked Sendable {
     }
 
     private func finish(_ result: Result<Void, Error>) {
-        let first = lock.withLock {
-            guard !completed else { return false }
+        let delivery: Result<Void, Error>? = lock.withLock {
+            guard !completed else { return nil }
+            var delivered = result.mapError(Self.shortcutError)
+            // A waiter ending preparation can race with its task. Keep the receipt
+            // and lease update together before either caller can return.
+            do { try store.finish(Self.output(delivered, requestID: requestID)) }
+            catch {
+                delivered = .failure(ShortcutRefreshResult.unknownError(message: ShortcutRefreshResult.localized("The refresh finished but its result could not be saved. Check SideStore before disconnecting the VPN.")))
+            }
+            lease?.release()
+            lease = nil
             completed = true
-            return true
+            return delivered
         }
-        guard first else { return }
-        var delivered = result.mapError(Self.shortcutError)
-        let output = Self.output(delivered, requestID: requestID)
-        do { try store.finish(output) }
-        catch {
-            delivered = .failure(ShortcutRefreshResult.unknownError(message: ShortcutRefreshResult.localized("The refresh finished but its result could not be saved. Check SideStore before disconnecting the VPN.")))
-        }
-        lease?.release()
-        lease = nil
-        // Persist before notifying either waiter: an extension can disappear here.
+        guard let delivered = delivery else { return }
         session.finish(delivered)
         switch delivered {
         case .success: completion?(nil)

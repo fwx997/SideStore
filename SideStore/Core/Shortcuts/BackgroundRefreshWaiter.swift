@@ -97,7 +97,11 @@ final class BackgroundRefreshSession: @unchecked Sendable {
             // The factory is synchronous. A recursive lock permits its completion callback
             // to finish synchronously while keeping dispatch atomic against expiry/cancel.
             do { try operation() }
-            catch { complete(.failure(error)); throw error }
+            catch {
+                dispatched = false
+                complete(.failure(error))
+                throw error
+            }
         }
     }
 

@@ -230,15 +230,30 @@ MAIN = r'''
         fixture.databaseGate = gate
         let id = UUID().uuidString
         let probe = CompletionProbe()
-        let operation = try execution(id, probe: probe, milliseconds: 25)
+        let operation = try execution(id, probe: probe, milliseconds: 250)
         operation.start()
         do { try await operation.wait(); preconditionFailure("Blocked startup reported success") }
         catch BackgroundRefreshPendingError.notStarted { }
         let result = try ShortcutRefreshEnvironment.store().query(requestID: id)
-        precondition(result.status == "failed" && result.canDisconnectVPN && probe.count == 1)
+        precondition(result.status == "failed" && result.canDisconnectVPN, "Startup returned before saving the failure")
+        try await eventually { probe.count == 1 }
         await gate.release()
         try await eventually { fixture.didReturnDatabase }
         precondition(fixture.dispatchCount == 0, "Expired database startup dispatched a new refresh")
+    }
+
+    static func expiredBeforeStartup() async throws {
+        Fixture.current = Fixture()
+        let id = UUID().uuidString
+        let probe = CompletionProbe()
+        let operation = try execution(id, probe: probe, milliseconds: 0)
+        operation.start()
+        do { try await operation.wait(); preconditionFailure("Expired startup reported success") }
+        catch BackgroundRefreshPendingError.notStarted { }
+        let result = try ShortcutRefreshEnvironment.store().query(requestID: id)
+        precondition(result.status == "failed" && result.canDisconnectVPN)
+        try await eventually { probe.count == 1 }
+        precondition(Fixture.current.dispatchCount == 0)
     }
 
     static func cancelledWaiter() async throws {
@@ -293,8 +308,8 @@ MAIN = r'''
         failed.start()
         do { try await failed.wait(); preconditionFailure("Factory failure returned success") }
         catch Fault.expected { }
+        precondition((try! ShortcutRefreshEnvironment.store()).query(requestID: failedID).status == "failed", "Factory returned before saving the failure")
         try await eventually { probe.count == 1 }
-        precondition((try! ShortcutRefreshEnvironment.store()).query(requestID: failedID).status == "failed")
     }
 
     static func main() async throws {
@@ -303,6 +318,7 @@ MAIN = r'''
         try await completedOperation()
         try await lateFailureAfterDeadline()
         try await startupExpiry()
+        try await expiredBeforeStartup()
         try await cancelledWaiter()
         try await busyRequestIsolation()
         try await noAppsAndFactoryFailure()
