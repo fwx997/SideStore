@@ -170,7 +170,16 @@ jobs:
         run: |
           LOCKED=1 bash scripts/test-rust.sh
           cargo clippy --manifest-path rust-core/Cargo.toml --locked --all-targets -- -D warnings
+          cargo test --manifest-path bootstrap/Cargo.toml --locked
           cargo clippy --manifest-path bootstrap/Cargo.toml --locked --all-targets -- -D warnings
+      - name: Test SideInstaller in the iOS simulator
+        if: ${{ !inputs.package_only && inputs.reuse_build_run == '' }}
+        working-directory: SideInstaller-build
+        run: |
+          simulator_checkout="$(mktemp -d "$RUNNER_TEMP/sideinstaller-simulator.XXXXXX")"
+          git worktree add --detach "$simulator_checkout" HEAD
+          trap 'git worktree remove --force "$simulator_checkout"' EXIT
+          bash "$simulator_checkout/scripts/check-ios.sh"
       - name: Build complete SideInstaller and Minis bootstrap
         if: ${{ inputs.reuse_build_run == '' }}
         working-directory: SideInstaller-build
