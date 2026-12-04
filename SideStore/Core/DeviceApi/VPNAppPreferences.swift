@@ -20,6 +20,42 @@ enum CombinedMaintenanceSettings {
 
     static var isAvailable: Bool { configuration != nil }
 
+    static var networkAssistantEnabled: Bool { configuration?["networkAssistantEnabled"] as? Bool ?? false }
+
+    static func setNetworkAssistantEnabled(_ enabled: Bool) {
+        #if canImport(ObjectiveC)
+        let selector = NSSelectorFromString("updateConfiguration:error:")
+        guard let bridge = NSClassFromString("LCCombinedSettings"),
+              let method = class_getClassMethod(bridge, selector) else { return }
+        typealias Update = @convention(c) (AnyClass, Selector, NSDictionary, UnsafeMutableRawPointer?) -> Bool
+        let update = unsafeBitCast(method_getImplementation(method), to: Update.self)
+        _ = update(bridge, selector, ["networkAssistantEnabled": enabled] as NSDictionary, nil)
+        #endif
+    }
+
+    static func checkNetworkAssistant() async throws {
+        #if canImport(ObjectiveC)
+        let selector = NSSelectorFromString("run:completion:")
+        guard let bridge = NSClassFromString("LCNetworkAssistant"),
+              let method = class_getClassMethod(bridge, selector) else { return }
+        typealias Completion = @convention(block) (NSString, NSString?) -> Void
+        typealias Run = @convention(c) (AnyClass, Selector, NSString, Completion) -> Void
+        let run = unsafeBitCast(method_getImplementation(method), to: Run.self)
+        let result: (String, String?) = await withCheckedContinuation { continuation in
+            run(bridge, selector, "check") { status, message in
+                continuation.resume(returning: (status as String, message as String?))
+            }
+        }
+        if result.0 == "verified" { return }
+        if result.0 == "missing" {
+            let install = NSSelectorFromString("offerInstallation")
+            _ = (bridge as AnyObject).perform(install)
+        }
+        throw NSError(domain: "LCNetworkAssistant", code: 1,
+                      userInfo: [NSLocalizedDescriptionKey: result.1 ?? "请先检测并添加“三合一网络助手”，然后重试。"])
+        #endif
+    }
+
     static func launchURL(callbackScheme: String) -> URL? {
         #if canImport(ObjectiveC)
         let selector = NSSelectorFromString("vpnLaunchURLWithCallbackScheme:")

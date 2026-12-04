@@ -27,6 +27,10 @@ final class Fixture: @unchecked Sendable {
     var calls: [String] = []
     var urls: [URL] = []
     var outcomes: [ShortcutOutcome] = []
+    var helperName: String?
+    var assistantError: CellularRefreshError?
+    var assistantChecks = 0
+    var wrongHelperOutput = false
     var owned: CellularRefreshCoordinator!
 
     init(pending: String? = nil) {
@@ -39,8 +43,12 @@ final class Fixture: @unchecked Sendable {
             endpointReady: { [unowned self] in self.lock.withLock { self.ready } },
             pendingID: { [unowned self] in self.lock.withLock { self.pending } },
             savePendingID: { [unowned self] id in self.lock.withLock { self.pending = id } },
-            settings: { .init(offName: "Turn Off & Data", onName: "Turn On Data",
-                               callbackScheme: "livecontainer2", offDelay: 0, onDelay: 0) }
+            settings: { [unowned self] in .init(offName: "Turn Off & Data", onName: "Turn On Data",
+                               callbackScheme: "livecontainer2", offDelay: 0, onDelay: 0, helperName: self.helperName) },
+            prepareAssistant: { [unowned self] in
+                self.assistantChecks += 1
+                if let error = self.assistantError { throw error }
+            }
         ), callbackTimeout: 0.04, ownerTimeout: 1, readyTimeout: 0.04)
     }
 
@@ -57,7 +65,14 @@ final class Fixture: @unchecked Sendable {
         if outcome == .reject { return false }
         if outcome == .silent { return true }
         let kind = outcome == .error ? "error" : outcome == .cancel ? "cancel" : "success"
-        let callback = URL(string: parts.queryItems!.first { $0.name == "x-" + kind }!.value!)!
+        var receipt = URLComponents(string: parts.queryItems!.first { $0.name == "x-" + kind }!.value!)!
+        if helperName != nil, kind == "success" {
+            let text = parts.queryItems!.first { $0.name == "text" }!.value!
+            let input = try! JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: String]
+            precondition(["cellular-pause", "cellular-restore"].contains(input["operation"]!))
+            receipt.queryItems!.append(URLQueryItem(name: "result", value: wrongHelperOutput ? "wrong-version" : "lc-network-v1:" + input["operation"]!))
+        }
+        let callback = receipt.url!
         precondition(callback.scheme == "livecontainer2")
         var wrong = URLComponents(url: callback, resolvingAgainstBaseURL: false)!
         wrong.scheme = "sidestore"
@@ -87,6 +102,7 @@ struct CellularRegression {
     }
 
     static func main() async throws {
+        try await sharedAssistant()
         try await normalAndUnavailable()
         try await shortcutsAndReadiness()
         try await failuresAndCancellation()
@@ -95,6 +111,25 @@ struct CellularRegression {
         try await deadlineResults()
         try await sessionResults()
         print("Cellular restoration and background deadline regressions passed")
+    }
+
+    static func sharedAssistant() async throws {
+        let ready = Fixture()
+        ready.helperName = "三合一网络助手"
+        try await ready.roundTrip()
+        precondition(ready.assistantChecks == 1 && ready.pending == nil)
+        precondition(ready.calls == ["三合一网络助手", "三合一网络助手"])
+        let missing = Fixture()
+        missing.helperName = "三合一网络助手"
+        missing.assistantError = .shortcutFailed("助手尚未添加")
+        await expect(.shortcutFailed("助手尚未添加")) { try await missing.roundTrip() }
+        precondition(missing.pending == nil && missing.calls.isEmpty,
+                     "Check failure must not touch radio state or create pending cleanup")
+        let wrong = Fixture()
+        wrong.helperName = "三合一网络助手"
+        wrong.wrongHelperOutput = true
+        await expect(.recoveryRequired) { try await wrong.roundTrip() }
+        precondition(wrong.pending != nil, "A wrong-version receipt must not discard pending recovery")
     }
 
     static func normalAndUnavailable() async throws {

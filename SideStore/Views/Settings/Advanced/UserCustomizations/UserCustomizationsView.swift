@@ -50,7 +50,9 @@ struct UserCustomizationsView: View {
     @State private var isChecksumVerificationEnabled: Bool = UserDefaults.standard.isChecksumVerificationEnabled
     @State private var isFileSizeVerificationEnabled: Bool = UserDefaults.standard.isFileSizeVerificationEnabled
     @State private var permissionCheckingDisabled: Bool = UserDefaults.standard.permissionCheckingDisabled
-    @State private var isCellularRefreshEnabled: Bool = UserDefaults.standard.isCellularRefreshEnabled
+    @State private var isCellularRefreshEnabled: Bool = CellularRefreshManager.shared.isEnabled
+    @State private var networkAssistantMessage: String?
+    @State private var checkingNetworkAssistant = false
     @State private var turnOnDataShortcutName: String = UserDefaults.standard.turnOnDataShortcutName
     @State private var turnOffDataShortcutName: String = UserDefaults.standard.turnOffDataShortcutName
     @State private var turnOnBaseDelayText: String = {
@@ -597,6 +599,41 @@ struct UserCustomizationsView: View {
 
     @ViewBuilder
     private var cellularRefreshShortcutsSection: some View {
+        if CombinedMaintenanceSettings.isAvailable {
+            sharedNetworkAssistantSection
+        } else {
+            legacyCellularRefreshShortcutsSection
+        }
+    }
+
+    private var sharedNetworkAssistantSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("蜂窝网络助手").font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Color.white.opacity(0.6)).padding(.horizontal, 16)
+            VStack(spacing: 0) {
+                toggleRow(title: "Cellular Refresh", subtitle: "Keep the app open for cellular refresh. Use Wi-Fi for background refresh.",
+                    isOn: Binding(get: { isCellularRefreshEnabled }, set: { value in
+                        isCellularRefreshEnabled = value
+                        CellularRefreshManager.shared.setEnabled(value)
+                    }))
+                divider
+                SwiftUI.Button(checkingNetworkAssistant ? "正在检测…" : "检测三合一网络助手") {
+                    checkingNetworkAssistant = true
+                    Task { @MainActor in
+                        defer { checkingNetworkAssistant = false }
+                        do {
+                            try await CombinedMaintenanceSettings.checkNetworkAssistant()
+                            networkAssistantMessage = "助手已添加，可以直接使用。"
+                        } catch { networkAssistantMessage = error.localizedDescription }
+                    }
+                }.disabled(checkingNetworkAssistant).padding(.vertical, 12)
+            }.background(Color.settingsRowBackground).cornerRadius(14)
+            Text(networkAssistantMessage ?? "与 Live、SideInstaller 和 Open Minis 共用同一份助手。设置与 Live 的“三合一维护”同步；检测不会改变网络。")
+                .font(.footnote).foregroundColor(.secondary).padding(.horizontal, 16)
+        }.onAppear { isCellularRefreshEnabled = CellularRefreshManager.shared.isEnabled }
+    }
+
+    private var legacyCellularRefreshShortcutsSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("CELLULAR REFRESH")
                 .font(.system(size: 13, weight: .semibold))

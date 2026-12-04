@@ -33,7 +33,12 @@ public final class CellularRefreshManager: @unchecked Sendable {
             },
             pendingID: { UserDefaults.standard.string(forKey: Self.pendingRestoreKey) },
             savePendingID: { UserDefaults.standard.set($0, forKey: Self.pendingRestoreKey) },
-            settings: { [unowned self] in self.shortcutSettings }
+            settings: { [unowned self] in self.shortcutSettings },
+            prepareAssistant: {
+                if CombinedMaintenanceSettings.networkAssistantEnabled {
+                    try await CombinedMaintenanceSettings.checkNetworkAssistant()
+                }
+            }
         ))
     }
 
@@ -46,6 +51,7 @@ public final class CellularRefreshManager: @unchecked Sendable {
     }
 
     public var isEnabled: Bool {
+        if CombinedMaintenanceSettings.isAvailable { return CombinedMaintenanceSettings.networkAssistantEnabled }
         return UserDefaults.standard.isCellularRefreshEnabled
     }
 
@@ -55,6 +61,10 @@ public final class CellularRefreshManager: @unchecked Sendable {
     }
 
     public func setEnabled(_ enabled: Bool) {
+        if CombinedMaintenanceSettings.isAvailable {
+            CombinedMaintenanceSettings.setNetworkAssistantEnabled(enabled)
+            return
+        }
         UserDefaults.standard.isCellularRefreshEnabled = enabled
     }
 
@@ -118,7 +128,8 @@ public final class CellularRefreshManager: @unchecked Sendable {
         .init(offName: turnOffDataShortcutName, onName: turnOnDataShortcutName,
               callbackScheme: Self.callbackScheme,
               offDelay: turnOffDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOffDataBaseDelay,
-              onDelay: turnOnDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOnDataBaseDelay)
+              onDelay: turnOnDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOnDataBaseDelay,
+              helperName: CombinedMaintenanceSettings.networkAssistantEnabled ? "三合一网络助手" : nil)
     }
 
     static var callbackScheme: String {

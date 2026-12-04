@@ -44,6 +44,7 @@ final class CellularRefreshCoordinator: @unchecked Sendable {
         let callbackScheme: String
         let offDelay: TimeInterval
         let onDelay: TimeInterval
+        var helperName: String? = nil
     }
 
     struct Environment: Sendable {
@@ -55,12 +56,14 @@ final class CellularRefreshCoordinator: @unchecked Sendable {
         let pendingID: @Sendable () -> String?
         let savePendingID: @Sendable (String?) -> Void
         let settings: @Sendable () -> Settings
+        var prepareAssistant: @Sendable () async throws -> Void = {}
     }
 
     private struct Callback {
         let token: UUID
         let scheme: String
         var result: String?
+        var expectedOutput: String? = nil
     }
 
     @TaskLocal private static var taskOwner: UUID?
@@ -121,9 +124,12 @@ final class CellularRefreshCoordinator: @unchecked Sendable {
         try Task.checkCancellation()
 
         let settings = environment.settings()
+        try await environment.prepareAssistant()
+        try Task.checkCancellation()
         environment.savePendingID(UUID().uuidString)
         do {
-            try await runShortcut(name: settings.offName, scheme: settings.callbackScheme)
+            try await runShortcut(name: settings.helperName ?? settings.offName, scheme: settings.callbackScheme,
+                                  operation: settings.helperName == nil ? nil : "cellular-pause")
         } catch CellularRefreshError.shortcutRejected(_) {
             // The OS rejected launching the action, so this task has not disabled data.
             environment.savePendingID(nil)
@@ -167,7 +173,9 @@ final class CellularRefreshCoordinator: @unchecked Sendable {
         return lock.withLock {
             guard var current = callback, current.token == token, current.result == nil,
                   current.scheme.caseInsensitiveCompare(components.scheme ?? "") == .orderedSame else { return false }
-            current.result = components.path
+            let output = components.queryItems?.first(where: { $0.name == "result" })?.value
+            let matches = current.expectedOutput == nil || current.expectedOutput == output
+            current.result = components.path == "/success" && !matches ? "/error" : components.path
             callback = current
             return true
         }
@@ -224,7 +232,8 @@ final class CellularRefreshCoordinator: @unchecked Sendable {
         let settings = environment.settings()
         do {
             try await waitForForeground()
-            try await runShortcut(name: settings.onName, scheme: settings.callbackScheme)
+            try await runShortcut(name: settings.helperName ?? settings.onName, scheme: settings.callbackScheme,
+                                  operation: settings.helperName == nil ? nil : "cellular-restore")
         } catch {
             throw CellularRefreshError.recoveryRequired
         }
@@ -235,22 +244,27 @@ final class CellularRefreshCoordinator: @unchecked Sendable {
         return true
     }
 
-    private func runShortcut(name: String, scheme: String) async throws {
+    private func runShortcut(name: String, scheme: String, operation: String? = nil) async throws {
         guard await environment.isForeground() else { throw CellularRefreshError.foregroundRequired }
         let token = UUID()
-        let url = Self.shortcutURL(name: name, scheme: scheme, token: token)
-        lock.withLock { callback = Callback(token: token, scheme: scheme) }
+        let url = Self.shortcutURL(name: name, scheme: scheme, token: token, operation: operation)
+        lock.withLock { callback = Callback(token: token, scheme: scheme,
+                                            expectedOutput: operation.map { "lc-network-v1:" + $0 }) }
         defer { clearCallback(token) }
         guard await environment.openURL(url) else { throw CellularRefreshError.shortcutRejected(name) }
         try await waitForCallback(token: token, name: name)
     }
 
-    static func shortcutURL(name: String, scheme: String, token: UUID) -> URL {
+    static func shortcutURL(name: String, scheme: String, token: UUID, operation: String? = nil) -> URL {
         var url = URLComponents()
         url.scheme = "shortcuts"
         url.host = "x-callback-url"
         url.path = "/run-shortcut"
         url.queryItems = [URLQueryItem(name: "name", value: name)]
+        if let operation, let data = try? JSONSerialization.data(withJSONObject: ["operation": operation, "callback": ""]),
+           let text = String(data: data, encoding: .utf8) {
+            url.queryItems?.append(contentsOf: [URLQueryItem(name: "input", value: "text"), URLQueryItem(name: "text", value: text)])
+        }
         for outcome in ["success", "error", "cancel"] {
             var callback = URLComponents()
             callback.scheme = scheme
