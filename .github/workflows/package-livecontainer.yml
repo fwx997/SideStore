@@ -171,7 +171,7 @@ jobs:
         run: |
           LOCKED=1 bash scripts/test-rust.sh
           cargo clippy --manifest-path rust-core/Cargo.toml --locked --all-targets -- -D warnings
-          cargo test --manifest-path bootstrap/Cargo.toml --locked
+          cargo test --manifest-path bootstrap/Cargo.toml --locked -- --test-threads=1
           cargo clippy --manifest-path bootstrap/Cargo.toml --locked --all-targets -- -D warnings
       - name: Test SideInstaller in the iOS simulator
         if: ${{ !inputs.package_only && inputs.reuse_build_run == '' }}
