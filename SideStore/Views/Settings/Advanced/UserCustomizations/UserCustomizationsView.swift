@@ -623,6 +623,9 @@ struct UserCustomizationsView: View {
             Text(networkAssistantMessage ?? "与 Live、SideInstaller 和 Open Minis 共用同一份助手。设置与 Live 的“三合一维护”同步；检测不会改变网络。")
                 .font(.footnote).foregroundColor(Color.white.opacity(0.6)).padding(.horizontal, 16)
         }.onAppear { isCellularRefreshEnabled = CellularRefreshManager.shared.isEnabled }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+                isCellularRefreshEnabled = CellularRefreshManager.shared.isEnabled
+            }
     }
 
     private func checkNetworkAssistant() {
