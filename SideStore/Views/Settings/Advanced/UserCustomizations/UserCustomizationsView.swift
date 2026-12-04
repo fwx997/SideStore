@@ -617,20 +617,23 @@ struct UserCustomizationsView: View {
                         CellularRefreshManager.shared.setEnabled(value)
                     }))
                 divider
-                SwiftUI.Button(checkingNetworkAssistant ? "正在检测…" : "检测三合一网络助手") {
-                    checkingNetworkAssistant = true
-                    Task { @MainActor in
-                        defer { checkingNetworkAssistant = false }
-                        do {
-                            try await CombinedMaintenanceSettings.checkNetworkAssistant()
-                            networkAssistantMessage = "助手已添加，可以直接使用。"
-                        } catch { networkAssistantMessage = error.localizedDescription }
-                    }
-                }.disabled(checkingNetworkAssistant).foregroundColor(.white).padding(.vertical, 12)
+                SwiftUI.Button(checkingNetworkAssistant ? "正在检测…" : "检测三合一网络助手", action: checkNetworkAssistant)
+                    .disabled(checkingNetworkAssistant).foregroundColor(.white).padding(.vertical, 12)
             }.background(Color.settingsRowBackground).cornerRadius(14)
             Text(networkAssistantMessage ?? "与 Live、SideInstaller 和 Open Minis 共用同一份助手。设置与 Live 的“三合一维护”同步；检测不会改变网络。")
                 .font(.footnote).foregroundColor(Color.white.opacity(0.6)).padding(.horizontal, 16)
         }.onAppear { isCellularRefreshEnabled = CellularRefreshManager.shared.isEnabled }
+    }
+
+    private func checkNetworkAssistant() {
+        checkingNetworkAssistant = true
+        Task { @MainActor in
+            defer { checkingNetworkAssistant = false }
+            do {
+                try await CombinedMaintenanceSettings.checkNetworkAssistant()
+                networkAssistantMessage = "助手已添加，可以直接使用。"
+            } catch { networkAssistantMessage = error.localizedDescription }
+        }
     }
 
     private var legacyCellularRefreshShortcutsSection: some View {
