@@ -611,7 +611,7 @@ struct UserCustomizationsView: View {
             Text("蜂窝网络助手").font(.system(size: 13, weight: .semibold))
                 .foregroundColor(Color.white.opacity(0.6)).padding(.horizontal, 16)
             VStack(spacing: 0) {
-                toggleRow(title: "Cellular Refresh", subtitle: "Keep the app open for cellular refresh. Use Wi-Fi for background refresh.",
+                toggleRow(title: "Cellular Refresh",
                     isOn: Binding(get: { isCellularRefreshEnabled }, set: { value in
                         isCellularRefreshEnabled = value
                         CellularRefreshManager.shared.setEnabled(value)
@@ -620,8 +620,10 @@ struct UserCustomizationsView: View {
                 SwiftUI.Button(checkingNetworkAssistant ? "正在检测…" : "检测三合一网络助手", action: checkNetworkAssistant)
                     .disabled(checkingNetworkAssistant).foregroundColor(.white).padding(.vertical, 12)
             }.background(Color.settingsRowBackground).cornerRadius(14)
-            Text(networkAssistantMessage ?? "与 Live、SideInstaller 和 Open Minis 共用同一份助手。设置与 Live 的“三合一维护”同步；检测不会改变网络。")
-                .font(.footnote).foregroundColor(Color.white.opacity(0.6)).padding(.horizontal, 16)
+            if let networkAssistantMessage {
+                Text(networkAssistantMessage)
+                    .font(.footnote).foregroundColor(Color.white.opacity(0.6)).padding(.horizontal, 16)
+            }
         }.onAppear { isCellularRefreshEnabled = CellularRefreshManager.shared.isEnabled }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
                 isCellularRefreshEnabled = CellularRefreshManager.shared.isEnabled
