@@ -149,6 +149,7 @@ jobs:
           python3 -m unittest discover -s .github/tests -p test_recovery_backup.py -v
           python3 -m unittest discover -s .github/tests -p test_download_transfer.py -v
           SIDESTORE_SOURCE="$GITHUB_WORKSPACE" SIDEINSTALLER_SOURCE="$GITHUB_WORKSPACE/SideInstaller-build" python3 -m unittest discover -s .github/tests -p test_combined_maintenance.py -v
+          python3 -m unittest discover -s .github/tests -p 'test_network_*.py' -v
           python3 -m unittest discover -s .github/tests -p test_sideinstaller_shortcuts.py -v
           python3 -m unittest discover -s .github/tests -p test_sideinstaller_intents.py -v
       - name: Reuse exact verified application artifacts
@@ -254,6 +255,15 @@ jobs:
           export SIDEINSTALLER_IPA_PATH="$GITHUB_WORKSPACE/SideInstaller-build/build/SideInstaller.ipa"
           export SIDEINSTALLER_LICENSE_PATH="$GITHUB_WORKSPACE/SideInstaller-build/LICENSE.md"
           sh .github/build_github.sh
+      - name: Preserve verified native symbol slimming
+        run: |
+          python3 scripts/slim_verified_ipa.py "LiveContainer-build/LiveContainer+SideStore+SideInstaller.ipa" SideInstaller-build/scripts/strip-release.py build/native-symbols
+          cp "build/native-symbols/LiveContainer+SideStore+SideInstaller.ipa" "LiveContainer-build/LiveContainer+SideStore+SideInstaller.ipa"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-symbol-audit
+          path: build/native-symbols/report.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: LiveContainer+SideStore+SideInstaller.ipa
