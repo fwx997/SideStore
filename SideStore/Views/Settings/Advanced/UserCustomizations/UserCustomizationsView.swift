@@ -626,10 +626,10 @@ struct UserCustomizationsView: View {
                             networkAssistantMessage = "助手已添加，可以直接使用。"
                         } catch { networkAssistantMessage = error.localizedDescription }
                     }
-                }.disabled(checkingNetworkAssistant).padding(.vertical, 12)
+                }.disabled(checkingNetworkAssistant).foregroundColor(.white).padding(.vertical, 12)
             }.background(Color.settingsRowBackground).cornerRadius(14)
             Text(networkAssistantMessage ?? "与 Live、SideInstaller 和 Open Minis 共用同一份助手。设置与 Live 的“三合一维护”同步；检测不会改变网络。")
-                .font(.footnote).foregroundColor(.secondary).padding(.horizontal, 16)
+                .font(.footnote).foregroundColor(Color.white.opacity(0.6)).padding(.horizontal, 16)
         }.onAppear { isCellularRefreshEnabled = CellularRefreshManager.shared.isEnabled }
     }
 
