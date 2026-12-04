@@ -129,7 +129,9 @@ public final class CellularRefreshManager: @unchecked Sendable {
               callbackScheme: Self.callbackScheme,
               offDelay: turnOffDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOffDataBaseDelay,
               onDelay: turnOnDataBaseDelayOverride ?? AppConstants.Shortcuts.defaultTurnOnDataBaseDelay,
-              helperName: CombinedMaintenanceSettings.networkAssistantEnabled ? "三合一网络助手" : nil)
+              // A pending restore must still use the shared helper if the
+              // preference was disabled after cellular data was paused.
+              helperName: CombinedMaintenanceSettings.isAvailable ? "三合一网络助手" : nil)
     }
 
     static var callbackScheme: String {
