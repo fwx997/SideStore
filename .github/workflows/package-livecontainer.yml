@@ -86,10 +86,17 @@ jobs:
           artifact = 15728970529
           head = 'dd63d2a0dd351965a601cca4e1dcbfa92f089304'
           expected = 'a763744a6d67cfe447f7abe909ddce36147d71e8bb731cc7be71e022623648e8'
+          class ArtifactRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, request, *args, **kwargs):
+                  redirected = super().redirect_request(request, *args, **kwargs)
+                  if redirected is not None:
+                      redirected.remove_header('Authorization')
+                  return redirected
+          opener = urllib.request.build_opener(ArtifactRedirect())
           def get(path):
               request = urllib.request.Request('https://api.github.com/repos/' + repository + path,
                   headers={'Authorization': 'Bearer ' + os.environ['GH_TOKEN'], 'Accept': 'application/vnd.github+json'})
-              with urllib.request.urlopen(request, timeout=60) as r:
+              with opener.open(request, timeout=60) as r:
                   return r.read()
           status = json.loads(get('/actions/runs/' + str(run)))
           assert status['conclusion'] == 'success' and status['head_sha'] == head
