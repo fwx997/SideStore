@@ -37,7 +37,10 @@ enum CombinedMaintenanceSettings {
         #if canImport(ObjectiveC)
         let selector = NSSelectorFromString("run:completion:")
         guard let bridge = NSClassFromString("LCNetworkAssistant"),
-              let method = class_getClassMethod(bridge, selector) else { return }
+              let method = class_getClassMethod(bridge, selector) else {
+            throw NSError(domain: "LCNetworkAssistant", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "当前宿主未提供网络助手，请更新三合一后重试。"])
+        }
         typealias Completion = @convention(block) (NSString, NSString?) -> Void
         typealias Run = @convention(c) (AnyClass, Selector, NSString, Completion) -> Void
         let run = unsafeBitCast(method_getImplementation(method), to: Run.self)
@@ -52,7 +55,7 @@ enum CombinedMaintenanceSettings {
             _ = (bridge as AnyObject).perform(install)
         }
         throw NSError(domain: "LCNetworkAssistant", code: 1,
-                      userInfo: [NSLocalizedDescriptionKey: result.1 ?? "请先检测并添加“三合一网络助手”，然后重试。"])
+                      userInfo: [NSLocalizedDescriptionKey: result.1 ?? "未确认网络助手的版本或执行结果，请在 Live 的“三合一维护”中检测后重试。"])
         #endif
     }
 
