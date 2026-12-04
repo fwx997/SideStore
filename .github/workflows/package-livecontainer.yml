@@ -28,6 +28,17 @@ jobs:
       - uses: maxim-lobanov/setup-xcode@v1.6.0
         with:
           xcode-version: '27.2'
+      - name: Select the installed Simulator application
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path('LiveContainer-build/.github/tests/render_network_assistant.py')
+          text = path.read_text()
+          old = 'subprocess.run(["open", "-a", "Simulator"], check=True, timeout=30)'
+          new = 'simulator = Path(command("xcode-select", "-p")) / "Applications/Simulator.app"\n    subprocess.run(["open", "-a", str(simulator)], check=True, timeout=30)'
+          assert text.count(old) == 1
+          path.write_text(text.replace(old, new))
+          PY
       - name: Render native helper controls on iPhone and iPad
         working-directory: LiveContainer-build
         run: python3 .github/tests/render_network_assistant.py --sidestore ../SideStore-source --output ../build/network-ui
