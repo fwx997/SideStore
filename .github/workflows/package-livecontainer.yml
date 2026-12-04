@@ -12,7 +12,7 @@ permissions:
   contents: read
 jobs:
   render:
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -25,6 +25,9 @@ jobs:
           repository: fwx997/SideStore
           ref: ${{ inputs.sidestore_ref }}
           path: SideStore-source
+      - uses: maxim-lobanov/setup-xcode@v1.6.0
+        with:
+          xcode-version: '27.2'
       - name: Select the installed Simulator application
         run: |
           xcodebuild -version
@@ -34,7 +37,7 @@ jobs:
           path = Path('LiveContainer-build/.github/tests/render_network_assistant.py')
           text = path.read_text()
           old = 'subprocess.run(["open", "-a", "Simulator"], check=True, timeout=30)'
-          new = 'simulator = Path(command("xcode-select", "-p")) / "Applications/Simulator.app"\n    subprocess.run(["open", "-a", str(simulator)], check=True, timeout=30)'
+          new = 'already_open = True  # Use the headless simulator, as the native application tests do.'
           assert text.count(old) == 1
           path.write_text(text.replace(old, new))
           PY
