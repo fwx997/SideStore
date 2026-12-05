@@ -185,7 +185,7 @@ jobs:
         if: ${{ inputs.reuse_build_run == '' }}
         working-directory: SideInstaller-build
         env:
-          VERSION: 2.4.0
+          VERSION: 2.4.1
         run: |
           set -o pipefail
           export BUILD_NUMBER="$(date -u +%Y%m%d).$GITHUB_RUN_NUMBER"
@@ -225,6 +225,9 @@ jobs:
           name: SideStore-${{ env.SIDESTORE_VERSION }}.ipa
           path: SideStore.ipa
           if-no-files-found: error
+      - name: Verify native Security signer and certificate imports
+        working-directory: LiveContainer-build
+        run: python3 .github/tests/test_security_signer.py -v
       - name: Archive LiveContainer
         id: archive_host
         working-directory: LiveContainer-build
