@@ -1,5 +1,6 @@
 """Exercise the real Swift-to-Objective-C helper bridge with asynchronous blocks."""
 from pathlib import Path
+import os
 import platform
 import shutil
 import subprocess
@@ -96,6 +97,18 @@ struct NativeNetworkBridgeRegression {
 class NetworkAssistantBridgeTests(unittest.TestCase):
     def test_dynamic_async_callbacks_in_swift_5_and_6(self):
         source = ROOT / "SideStore/Core/DeviceApi/VPNAppPreferences.swift"
+        self.check_source(source, SWIFT)
+
+    @unittest.skipUnless(os.environ.get("SIDEINSTALLER_SOURCE"), "SideInstaller checkout was not supplied")
+    def test_sideinstaller_dynamic_async_callbacks_in_swift_5_and_6(self):
+        source = Path(os.environ["SIDEINSTALLER_SOURCE"]) / "ios-app/CompanionMaintenanceSettings.swift"
+        harness = SWIFT.replace("CombinedMaintenanceSettings.checkNetworkAssistant()",
+                                'CompanionMaintenanceSettings.runNetworkAssistant("check")')
+        harness = harness.replace('value.domain == "LCNetworkAssistant" && value.code == 1',
+                                  'value.domain == "NetworkAssistant" && value.code == 2')
+        self.check_source(source, harness)
+
+    def check_source(self, source, harness_source):
         with tempfile.TemporaryDirectory(prefix="ss-network-bridge-") as name:
             directory = Path(name)
             header = directory / "Fixture.h"
@@ -104,7 +117,11 @@ class NetworkAssistantBridgeTests(unittest.TestCase):
             obj = directory / "Fixture.o"
             header.write_text(HEADER, encoding="utf-8")
             fixture.write_text(OBJC, encoding="utf-8")
-            harness.write_text(SWIFT, encoding="utf-8")
+            harness.write_text(harness_source, encoding="utf-8")
+            if os.environ.get("SS_BRIDGE_DIAGNOSE_NOESCAPE") == "1":
+                previous = directory / "PriorNoescape.swift"
+                previous.write_text(source.read_text(encoding="utf-8").replace("@escaping Completion", "Completion"), encoding="utf-8")
+                source = previous
             target = platform.machine() + "-apple-macos13.0"
             result = subprocess.run(["clang", "-target", target, "-fobjc-arc", "-fblocks", "-c", str(fixture), "-o", str(obj)],
                                     capture_output=True, text=True, timeout=60)
