@@ -42,7 +42,9 @@ enum CombinedMaintenanceSettings {
                           userInfo: [NSLocalizedDescriptionKey: "当前宿主未提供网络助手，请更新三合一后重试。"])
         }
         typealias Completion = @convention(block) (NSString, NSString?) -> Void
-        typealias Run = @convention(c) (AnyClass, Selector, NSString, Completion) -> Void
+        // The host retains this block until Shortcuts returns. A nonescaping
+        // IMP argument traps when Objective-C copies it for asynchronous use.
+        typealias Run = @convention(c) (AnyClass, Selector, NSString, @escaping Completion) -> Void
         let run = unsafeBitCast(method_getImplementation(method), to: Run.self)
         let result: (String, String?) = await withCheckedContinuation { continuation in
             run(bridge, selector, "check") { status, message in
