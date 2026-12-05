@@ -162,6 +162,8 @@ jobs:
         run: python3 scripts/reuse_combined_artifacts.py
       - name: Test SideStore signing, recovery, and background refresh
         if: ${{ !inputs.package_only && (inputs.reuse_build_run == '' || inputs.rebuild_sidestore) }}
+        env:
+          SIDEINSTALLER_SOURCE: ${{ github.workspace }}/SideInstaller-build
         run: |
           swiftc --version
           python3 -m unittest discover -s scripts/tests -v

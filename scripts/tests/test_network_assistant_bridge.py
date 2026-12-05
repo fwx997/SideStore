@@ -106,6 +106,10 @@ class NetworkAssistantBridgeTests(unittest.TestCase):
                                 'CompanionMaintenanceSettings.runNetworkAssistant("check")')
         harness = harness.replace('value.domain == "LCNetworkAssistant" && value.code == 1',
                                   'value.domain == "NetworkAssistant" && value.code == 2')
+        # SideInstaller is MainActor-isolated; the production host always calls
+        # back on the main queue. Keep detached callers, which must hop there.
+        harness = harness.replace('nil, false)', 'nil, true)')
+        harness = harness.replace('"native callback detail", false)', '"native callback detail", true)')
         self.check_source(source, harness)
 
     def check_source(self, source, harness_source):
