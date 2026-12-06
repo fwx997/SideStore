@@ -180,6 +180,7 @@ struct PairingRegression {
     static func main() async throws {
         defer { try? FileManager.default.removeItem(at: Fixture.root) }
         try importedFiles()
+        try legacyMigration()
         try embeddedFiles()
         try preservedModes()
         try await startup()
@@ -218,10 +219,60 @@ struct PairingRegression {
         let legacy = Fixture.documents.appendingPathComponent(AppConstants.Pairing.legacyPairingFileName)
         let combined = try Fixture.content(Fixture.mixed)
         try combined.write(to: legacy, atomically: true, encoding: .utf8)
-        manager.adoptLegacyPairingFileIfNeeded()
+        manager.migratePairingFilesIfNeeded()
         precondition(!FileManager.default.fileExists(atPath: legacy.path))
-        expect(try String(contentsOf: manager.pairingFileURL(for: .rppairing)) == combined)
+        let remote = try manager.parse(content: String(contentsOf: manager.pairingFileURL(for: .rppairing)))
+        let lockdown = try manager.parse(content: String(contentsOf: manager.pairingFileURL(for: .lockdown)))
+        precondition(remote.mode == .rppairing && lockdown.mode == .lockdown)
+        precondition(remote.plist["HostID"] == nil && lockdown.plist["identifier"] == nil)
         Fixture.expectRemote(try Fixture.selected())
+    }
+    static func legacyMigration() throws {
+        let manager = Fixture.manager
+        let fm = FileManager.default
+        for (name, contents, mode) in [("remote only", Fixture.remote, PairingProtocol.rppairing),
+                                      ("lockdown only", Fixture.lockdown, PairingProtocol.lockdown)] {
+            try Fixture.reset("legacy migration: " + name)
+            let legacy = Fixture.documents.appendingPathComponent(AppConstants.Pairing.legacyPairingFileName)
+            try Fixture.content(contents).write(to: legacy, atomically: true, encoding: .utf8)
+            UserDefaults.standard.isPairingReset = true
+            manager.migratePairingFilesIfNeeded()
+            precondition(manager.persistedActiveProtocol == mode && !UserDefaults.standard.isPairingReset)
+            precondition(!fm.fileExists(atPath: legacy.path))
+            expect(try Fixture.selected().mode == mode)
+        }
+
+        try Fixture.reset("older legacy pairing cannot overwrite newer files or preferences")
+        try Fixture.write(Fixture.remote, mode: .rppairing)
+        try Fixture.write(Fixture.lockdown, mode: .lockdown)
+        let remoteURL = manager.pairingFileURL(for: .rppairing)
+        let original = try Data(contentsOf: remoteURL)
+        let legacy = Fixture.documents.appendingPathComponent(AppConstants.Pairing.legacyPairingFileName)
+        var older = Fixture.mixed
+        older["identifier"] = "OLDER-REMOTE"
+        try Fixture.content(older).write(to: legacy, atomically: true, encoding: .utf8)
+        try fm.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1)], ofItemAtPath: legacy.path)
+        manager.persistedActiveProtocol = .lockdown
+        manager.migratePairingFilesIfNeeded()
+        expect(try Data(contentsOf: remoteURL) == original)
+        precondition(manager.persistedActiveProtocol == .lockdown)
+
+        try Fixture.reset("a partial migration retains its source and retries safely")
+        let retrySource = Fixture.documents.appendingPathComponent(AppConstants.Pairing.legacyPairingFileName)
+        let content = try Fixture.content(Fixture.mixed)
+        try content.write(to: retrySource, atomically: true, encoding: .utf8)
+        let blocked = manager.pairingFileURL(for: .lockdown)
+        try fm.createDirectory(at: blocked, withIntermediateDirectories: false)
+        manager.persistedActiveProtocol = .lockdown
+        UserDefaults.standard.isPairingReset = true
+        manager.migratePairingFilesIfNeeded()
+        expect(try String(contentsOf: retrySource) == content)
+        precondition(manager.persistedActiveProtocol == .lockdown && UserDefaults.standard.isPairingReset)
+        try fm.removeItem(at: blocked)
+        manager.migratePairingFilesIfNeeded()
+        precondition(!fm.fileExists(atPath: retrySource.path) && !UserDefaults.standard.isPairingReset)
+        Fixture.expectRemote(try Fixture.selected())
+        expect(try manager.parse(content: String(contentsOf: blocked)).mode == .lockdown)
     }
     static func embeddedFiles() throws {
         try Fixture.reset("host bundle pairing is found outside the SideStore framework")
