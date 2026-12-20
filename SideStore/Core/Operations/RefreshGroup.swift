@@ -40,6 +40,11 @@ final class RefreshGroup: NSObject
     
     func set(_ result: Result<InstalledApp, Error>, forAppWithBundleIdentifier bundleIdentifier: String)
     {
+        if case .success = result {
+            sharedContext.renewalServers.finish(bundleIdentifier, success: !Task.isCancelled)
+        } else {
+            sharedContext.renewalServers.finish(bundleIdentifier, success: false)
+        }
         self.lock.withLock {
             self.results[bundleIdentifier] = result
             

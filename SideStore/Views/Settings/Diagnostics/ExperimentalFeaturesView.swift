@@ -13,6 +13,36 @@ private extension Color {
     static let settingsDivider = Color.white.opacity(0.15)
 }
 
+extension UserDefaults
+{
+    /// Read once while the tab bar is built, so changing it applies on the next launch.
+    var usesSidebarTabGroup: Bool
+    {
+        get { self.bool(forKey: "SideStore.usesSidebarTabGroup") }
+        set
+        {
+            self.set(newValue, forKey: "SideStore.usesSidebarTabGroup")
+
+            // Turning it on again should retry after an earlier fallback.
+            if newValue
+            {
+                self.set(false, forKey: "SideStore.tabGroupCrashed.v4")
+                self.set(false, forKey: "SideStore.tabGroupAttemptInProgress.v4")
+            }
+        }
+    }
+}
+
+extension UserDefaults
+{
+    /// Whether the order set by dragging in the sidebar group is saved and reused by the flat tab bar. On by default.
+    var sharesTabOrder: Bool
+    {
+        get { self.object(forKey: "SideStore.sharesTabOrder") as? Bool ?? true }
+        set { self.set(newValue, forKey: "SideStore.sharesTabOrder") }
+    }
+}
+
 struct ExperimentalFeaturesView: View {
     @State private var isMinimuxerBackendHotswapEnabled: Bool = UserDefaults.standard.isMinimuxerBackendHotswapEnabled
 

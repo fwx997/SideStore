@@ -185,7 +185,13 @@ class FetchProvisioningProfilesOperation: BasePipelineOperation<InstallAppOperat
         
         verboseLog(targetAppBundle.dumpMachOInfo())
         self.debugLog("[FetchProvisioningProfiles] Fetching provisioning profile from Apple for App ID \(groupAppID.bundleIdentifier)...")
-        let profile = try await DeveloperPortalProxy.shared.downloadProvisioningProfile(for: groupAppID, deviceType: DeveloperPortalProxy.currentDeviceType, team: team)
+        let receipt = AnisetteReceipt()
+        let profile = try await AnisetteReceipt.$current.withValue(receipt) {
+            try await DeveloperPortalProxy.shared.downloadProvisioningProfile(for: groupAppID, deviceType: DeveloperPortalProxy.currentDeviceType, team: team)
+        }
+        if parentAppBundle == nil {
+            context.sharedContext.renewalServers.issued(receipt.route, for: context.bundleIdentifier)
+        }
         self.debugLog("[FetchProvisioningProfiles] Provisioning profile fetched for \(groupAppID.bundleIdentifier) (Name: \(profile.name), Expiration: \(String(describing: profile.expirationDate)))")
         return profile
     }

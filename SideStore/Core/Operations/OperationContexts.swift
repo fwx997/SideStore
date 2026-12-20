@@ -224,6 +224,7 @@ struct PendingProfileBatch {
 final class SharedPipelineContext: @unchecked Sendable
 {
     private let lock = NSLock()
+    let renewalServers = RenewalServers()
     private var rawAppIDs: [ALTAppID]?
     private var rawAppGroups: [ALTAppGroup]?
 

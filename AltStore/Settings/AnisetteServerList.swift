@@ -330,7 +330,7 @@ struct AnisetteServersView: View {
                     ForEach(Array(viewModel.visibleItems.enumerated()), id: \.element.id) { index, item in
                         SwiftUI.Button {
                             selectedServerURL = item.address
-                            UserDefaults.standard.menuAnisetteURL = item.address
+                            AnisetteRotation.shared.select(item.address)
                             UserDefaults.standard.synchronize()
                         } label: {
                             HStack(spacing: 12) {
@@ -545,7 +545,7 @@ struct AnisetteServersView: View {
                     Section {
                         Toggle(isOn: Binding(
                             get: { !UserDefaults.standard.disableAnisetteRotation },
-                            set: { UserDefaults.standard.disableAnisetteRotation = !$0 }
+                            set: { AnisetteRotation.shared.setRotation($0) }
                         )) {
                             Label("Enable Auto Rotation", systemImage: "arrow.triangle.2.circlepath")
                         }
@@ -750,8 +750,7 @@ struct AnisetteServersView: View {
                 selectedServerURL = active
             }
             await viewModel.fetchServers()
+            await AnisetteAvailability.checkFailures()
         }
     }
 }
-
-

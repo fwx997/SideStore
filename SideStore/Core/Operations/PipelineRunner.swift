@@ -121,6 +121,11 @@ final class PipelineRunner: Sendable
         let operations = operations.filter { progress.progress(for: $0) == nil || progress.progress(for: $0)?.isCancelled == true }
         guard !operations.isEmpty else { throw OperationError.cancelled }
 
+        group.sharedContext.renewalServers.begin(operations.compactMap {
+            if case .refresh = $0 { return $0.bundleIdentifier }
+            return nil
+        })
+
         // zh-patch: one lease per pipeline, including failures and cancellation.
         let keepaliveTask = await BackgroundServiceManager.beginTask()
         defer {
@@ -435,5 +440,3 @@ extension RefreshGroup {
         return ctx
     }
 }
-
-

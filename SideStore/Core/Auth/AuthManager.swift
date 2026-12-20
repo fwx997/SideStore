@@ -99,14 +99,17 @@ public final class AuthManager: @unchecked Sendable {
     
     @discardableResult
     public func getAuthenticatedSession() async throws -> ALTAppleAPISession {
-        return try await TaskChainCoalescer.shared.coalesce(key: "apple_auth_session") {
+        let result = try await TaskChainCoalescer.shared.coalesce(key: "apple_auth_session") {
             guard let adsid = self.adsid,                           // directory services id
                   let xcodeToken = self.xcodeToken else             // xcode token
             {
                 debugLog("[AuthManager] No stored tokens found.")
                 throw OperationError.notAuthenticated
             }
-            let anisetteData = try await AnisetteProvider.fetch()   // one time pass
+            let receipt = AnisetteReceipt()
+            let anisetteData = try await AnisetteReceipt.$current.withValue(receipt) {
+                try await AnisetteProvider.fetch()
+            }
             let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
             
             let session = ALTAppleAPISession(
@@ -116,8 +119,10 @@ public final class AuthManager: @unchecked Sendable {
                 xcodeVersion: xcodeVersion
             )
             self.session = session
-            return session
+            return (session, receipt.route)
         }
+        AnisetteReceipt.current?.route = result.1
+        return result.0
     }
 
     public func getAuthenticatedTeam() async throws -> ALTTeam {

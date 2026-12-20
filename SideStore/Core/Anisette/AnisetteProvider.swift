@@ -27,47 +27,50 @@ enum AnisetteProvider {
             throw AnisetteError.noServersConfigured
         }
 
-        let lastServer = UserDefaults.standard.menuAnisetteURL
-        let startIndex = servers.firstIndex(where: { $0.absoluteString == lastServer }) ?? 0
-
+        let rotation = AnisetteRotation.shared
+        let routes = rotation.candidates(servers)
+        if routes.count > 1 { Task(priority: .utility) { await AnisetteAvailability.checkFailures() } }
         let provider = SideSign.AnisetteDataManager.shared
         let existingBlob = ignoreStoredBlob ? nil : AnisetteConfigManager.shared.anisetteAdiBlob.flatMap { Data(base64Encoded: $0) }
         let identifier = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
         let headers = await AnisetteConfigManager.shared.makeRequestHeaders()
 
-        let (anisetteData, newAdiBlob) = try await provider.fetchAnisetteDataWithFailover(
-            servers: UserDefaults.standard.disableAnisetteRotation ? [servers[startIndex]] : servers,
-            startIndex: startIndex,
-            identifier: identifier,
-            existingAdiBlob: existingBlob,
-            headers: headers,
-            onError: { error in
-                if let anisetteError = error as? SideSign.AnisetteError,
-                   case .outdatedV1Server(let serverURL, _) = anisetteError {
-                    if UserDefaults.standard.defaultServerURL == serverURL.absoluteString {
-                        return true
+        var lastError: Error = AnisetteError.noServersConfigured
+        for route in routes {
+            try Task.checkCancellation()
+            guard let server = URL(string: route.address) else { continue }
+            do {
+                let (data, blob) = try await provider.fetchAnisetteDataWithFailover(
+                    servers: [server],
+                    identifier: identifier,
+                    existingAdiBlob: existingBlob,
+                    headers: headers,
+                    onError: { error in
+                        try await handleServerError(error, handler: handler)
                     }
-                    if let handler = handler {
-                        let shouldContinue = try await handler.warnOutdatedAnisetteServer()
-                        if shouldContinue {
-                            UserDefaults.standard.defaultServerURL = serverURL.absoluteString
-                        }
-                        return shouldContinue
-                    }
-                }
-                return false
-            },
-            onSuccess: { successfulServer in
-                UserDefaults.standard.menuAnisetteURL = successfulServer.absoluteString
-                debugLog("[AnisetteProvider] Successfully fetched Anisette data from \(successfulServer.absoluteString)")
+                )
+                try Task.checkCancellation()
+                rotation.fetched(route)
+                AnisetteReceipt.current?.route = route
+                if let blob { AnisetteConfigManager.shared.anisetteAdiBlob = blob.base64EncodedString() }
+                return data
+            } catch {
+                try Task.checkCancellation()
+                if error is CancellationError || (error as? URLError)?.code == .cancelled { throw error }
+                lastError = error
+                rotation.failed(route)
             }
-        )
-
-        try Task.checkCancellation()
-        if let freshBlob = newAdiBlob {
-            AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
         }
+        throw lastError
+    }
 
-        return anisetteData
+    private static func handleServerError(_ error: Error, handler: AnisetteServerHandler?) async throws -> Bool {
+        guard let anisetteError = error as? SideSign.AnisetteError,
+              case .outdatedV1Server(let serverURL, _) = anisetteError else { return false }
+        if UserDefaults.standard.defaultServerURL == serverURL.absoluteString { return true }
+        guard let handler else { return false }
+        let shouldContinue = try await handler.warnOutdatedAnisetteServer()
+        if shouldContinue { UserDefaults.standard.defaultServerURL = serverURL.absoluteString }
+        return shouldContinue
     }
 }
