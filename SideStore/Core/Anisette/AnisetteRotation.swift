@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 /// Keep transport health separate from the server that actually renewed a profile.
 final class AnisetteRotation: @unchecked Sendable {
@@ -21,7 +20,6 @@ final class AnisetteRotation: @unchecked Sendable {
     private var failures: [String: Failure] = [:]
     private var nextProbe: [String: TimeInterval] = [:]
     private var revision = 0
-    private static let preferred = "SideStore.lastRenewalServerDigest"
     private static let selected = "menuAnisetteURL"
     private static let disabled = "disableAnisetteRotation"
 
@@ -29,15 +27,21 @@ final class AnisetteRotation: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    private static func key(_ address: String) -> String {
-        Data(SHA256.hash(data: Data(address.utf8))).base64EncodedString()
+    static func validMetadata(_ data: Data) -> Bool {
+        guard data.count <= 8192,
+              let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let info = fields["client_info"] as? String, info.contains("com.apple.AuthKit/"),
+              let agent = fields["user_agent"] as? String else { return false }
+        return [info, agent].allSatisfy {
+            (1...512).contains($0.utf8.count) && !$0.trimmingCharacters(in: .whitespaces).isEmpty
+                && $0.utf8.allSatisfy { (32...126).contains($0) }
+        }
     }
 
     func select(_ address: String) {
         lock.withLock {
             revision &+= 1
             defaults.set(address, forKey: Self.selected)
-            defaults.removeObject(forKey: Self.preferred)
             failures.removeValue(forKey: address)
         }
     }
@@ -59,11 +63,8 @@ final class AnisetteRotation: @unchecked Sendable {
             if defaults.bool(forKey: Self.disabled) {
                 return [Route(address: active[start], revision: revision, rotating: false)]
             }
-            var ordered = Array(active[start...]) + Array(active[..<start])
-            let last = defaults.string(forKey: Self.preferred)
-            if let winner = active.first(where: { Self.key($0) == last }) {
-                ordered = [winner] + ordered.filter { $0 != winner }
-            }
+            // A manual pick or a completed renewal sets the starting address, never a metadata response.
+            let ordered = Array(active[start...]) + Array(active[..<start])
             let waiting = Set(ordered.filter { (failures[$0]?.until ?? 0) > now })
             let ranked = ordered.filter { !waiting.contains($0) } + ordered.filter { waiting.contains($0) }
             return ranked.map { Route(address: $0, revision: revision, rotating: true) }
@@ -88,7 +89,6 @@ final class AnisetteRotation: @unchecked Sendable {
     func renewed(_ route: Route) {
         lock.withLock {
             guard route.revision == revision, route.rotating, !defaults.bool(forKey: Self.disabled) else { return }
-            defaults.set(Self.key(route.address), forKey: Self.preferred)
             defaults.set(route.address, forKey: Self.selected)
             failures.removeValue(forKey: route.address)
         }

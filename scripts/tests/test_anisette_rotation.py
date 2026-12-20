@@ -45,7 +45,8 @@ import Foundation
         r.setRotation(true)
         r.select(a)
         r.renewed(old)
-        precondition(order() == [a, b, c])
+        precondition(order(250) == [a, c, b])
+        precondition(order(703) == [a, b, c])
         let routes = r.candidates(urls)
         let batch = RenewalServers()
         batch.begin(["one","two"])
@@ -66,10 +67,10 @@ import Foundation
             await Task { AnisetteReceipt.current?.route = routes[2] }.value
         }
         precondition(receipt.route?.address == c && AnisetteReceipt.current == nil)
-        precondition(!AnisetteAvailability.validMetadata(Data()))
-        precondition(!AnisetteAvailability.validMetadata(Data(repeating: 42, count: 8193)))
+        precondition(!AnisetteRotation.validMetadata(Data()))
+        precondition(!AnisetteRotation.validMetadata(Data(repeating: 42, count: 8193)))
         let metadata = Data(#"{"client_info":"<Mac OS X;26><com.apple.AuthKit/1>","user_agent":"test"}"#.utf8)
-        precondition(AnisetteAvailability.validMetadata(metadata))
+        precondition(AnisetteRotation.validMetadata(metadata))
     }
 }
 
@@ -97,7 +98,7 @@ class AnisetteRotationTests(unittest.TestCase):
             fixture.write_text(HARNESS, encoding="utf-8")
             output = Path(directory) / "rotation"
             subprocess.run(["swiftc", "-parse-as-library", str(ANIS / "AnisetteRotation.swift"),
-                            str(ANIS / "AnisetteAvailability.swift"), str(fixture), "-o", str(output)], check=True)
+                            str(fixture), "-o", str(output)], check=True)
             subprocess.run([str(output)], check=True)
 
     def test_completion_boundaries(self):

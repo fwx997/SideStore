@@ -41,17 +41,6 @@ enum AnisetteAvailability {
         AnisetteRotation.shared.recovered(route, since: start)
     }
 
-    static func validMetadata(_ data: Data) -> Bool {
-        guard data.count <= 8192,
-              let fields = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let info = fields["client_info"] as? String, info.contains("com.apple.AuthKit/"),
-              let agent = fields["user_agent"] as? String else { return false }
-        return [info, agent].allSatisfy {
-            (1...512).contains($0.utf8.count) && !$0.trimmingCharacters(in: .whitespaces).isEmpty
-                && $0.utf8.allSatisfy { (32...126).contains($0) }
-        }
-    }
-
     private static func available(_ url: URL, via client: URLSession) async throws -> Bool {
         let (bytes, response) = try await client.bytes(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength <= 8192 else { return false }
@@ -60,6 +49,6 @@ enum AnisetteAvailability {
             guard data.count < 8192 else { return false }
             data.append(byte)
         }
-        return validMetadata(data)
+        return AnisetteRotation.validMetadata(data)
     }
 }
