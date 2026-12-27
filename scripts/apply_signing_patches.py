@@ -10,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PATCH = ROOT / "scripts/patches/sidesign-memory-entitlements.patch"
 CAPABILITY_PATCH = ROOT / "scripts/patches/sidesign-capabilities.patch"
 ANISETTE_PATCH = ROOT / "scripts/patches/sidesign-anisette-lifecycle.patch"
+LOGIN_PATCH = ROOT / "scripts/patches/sidesign-login.patch"
 
 
 def apply_patch(dependency: Path, patch: Path = PATCH) -> str:
@@ -43,6 +44,7 @@ def main() -> None:
     print("SideSign memory-entitlement fix:", apply_patch(args.dependency))
     print("SideSign memory-capability fix:", apply_patch(args.dependency, CAPABILITY_PATCH))
     print("SideSign provisioning-session cleanup:", apply_patch(args.dependency, ANISETTE_PATCH))
+    print("SideStore login headers:", apply_patch(args.dependency, LOGIN_PATCH))
 
 
 if __name__ == "__main__":
