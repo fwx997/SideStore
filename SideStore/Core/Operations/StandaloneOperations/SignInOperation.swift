@@ -93,7 +93,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
             if !AuthManager.shared.hasStoredPassword &&
                !AuthManager.shared.hasStoredXcodeToken
             {
-                await AuthManager.shared.signOut()
+                await AuthManager.shared.signOut(keepCertificate: true)
             }
             try? await self.finalizeAuthentication(result: .failure(error))
             throw error

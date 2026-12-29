@@ -96,6 +96,9 @@ class SideSignLoginTests(unittest.TestCase):
         flow = (ROOT / "SideStore/Handlers/SignInFlowHandler.swift").read_text(encoding="utf-8")
         team = (ROOT / "AltStore/Authentication/SelectTeamViewController.swift").read_text(encoding="utf-8")
         sign = (ROOT / "SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift").read_text(encoding="utf-8")
+        cleanup = sign.split("private func startAuthentication(", 1)[0]
+        self.assertIn("await AuthManager.shared.signOut(keepCertificate: true)", cleanup)
+        self.assertNotIn("AuthManager.shared.signOut()", cleanup)
         self.assertIn("self.loginCancelled = true", flow)
         self.assertIn("guard !loginCancelled, !navigationController.isBeingDismissed", flow)
         self.assertIn("let pending = self.credentialsContinuation else { return }", flow)
