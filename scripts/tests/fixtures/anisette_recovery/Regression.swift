@@ -31,8 +31,19 @@ final class AnisetteConfigManager: @unchecked Sendable {
     static let shared = AnisetteConfigManager()
     let identifier = UUID()
     var anisetteAdiBlob: String?
-    func resolveDeviceIdentifier() async -> UUID { identifier }
-    func makeRequestHeaders() async -> AnisetteRequestHeaders { AnisetteRequestHeaders() }
+    func prepareRegistration(local: Bool, ignoreStored: Bool = false) async -> (UUID, AnisetteRequestHeaders, Registration) {
+        precondition(local && !ignoreStored)
+        let blob = anisetteAdiBlob.flatMap { Data(base64Encoded: $0) }
+        return (identifier, AnisetteRequestHeaders(), Registration(blob: blob))
+    }
+
+    struct Registration: Sendable {
+        let blob: Data?
+
+        func accept(_ data: Data) async {
+            AnisetteConfigManager.shared.anisetteAdiBlob = data.base64EncodedString()
+        }
+    }
 }
 
 struct HeaderConfig {
