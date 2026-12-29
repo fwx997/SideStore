@@ -149,7 +149,10 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
     private func signIn(appleID: String, password: String) async throws -> (ALTAccount, ALTAppleAPISession) {
         self.appleIDEmailAddress = appleID
         
-        let anisetteData = try await self.getAnisetteData()
+        let attempt = AnisetteSignIn()
+        let anisetteData = try await AnisetteSignIn.$current.withValue(attempt) {
+            try await self.getAnisetteData()
+        }
         let handler = self.signInHandler
         
         let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
@@ -167,6 +170,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
             }
         )
         
+        await attempt.commit()
         AuthManager.shared.adsid = session.dsid
         AuthManager.shared.xcodeToken = session.authToken
         AuthManager.shared.currentAppleID = appleID

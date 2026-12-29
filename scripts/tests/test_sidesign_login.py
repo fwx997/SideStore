@@ -16,11 +16,11 @@ SPEC = importlib.util.spec_from_file_location("login_patches", PATCHES)
 patches = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(patches)
 
-# Production blobs from SideStore/SideSign#15, 963bb456. Review again on a dependency bump.
+# Based on SideStore/SideSign#15, 963bb456. Review again on a dependency bump.
 BLOBS = {
     "Sources/Constants.swift": "d7d59d885348e53263b7e3bb05a35867da80cd43",
     "Sources/SideSignHeaders.swift": "c1dea813c20f1ee313cbf396c113976491c42cd2",
-    "Sources/DeveloperPortal/Authentication.swift": "5ea026a96ad6dd8ab3ffbcdb87179eb9df9bec0f",
+    "Sources/DeveloperPortal/Authentication.swift": "249a64385588b87161eda61186365abcde176cd6",
 }
 
 
@@ -44,7 +44,9 @@ def production_code(directory):
     config = (sources / "SideSignHeaders.swift").read_text(encoding="utf-8")
     auth = (sources / "DeveloperPortal/Authentication.swift").read_text(encoding="utf-8")
     make = auth[auth.index("    func makeAuthenticationRequest("):auth.index("    func sendAuthenticationRequest(")]
-    return FIXTURE.read_text(encoding="utf-8").replace("// CONSTANTS", types).replace(
+    registration = (ROOT / "SideStore/Core/Anisette/AnisetteConfigManager.swift").read_text(encoding="utf-8")
+    policy = registration[registration.index("struct SignInRegistration:"):registration.index("    func save(_ data: Data)")] + "}"
+    return FIXTURE.read_text(encoding="utf-8").replace("// REGISTRATION", policy).replace("// CONSTANTS", types).replace(
         "// CONFIG", config
     ).replace("// BUILD_REQUEST", make)
 
@@ -68,6 +70,18 @@ class SideSignLoginTests(unittest.TestCase):
         self.assertIn("let request = try makeAuthenticationRequest(", auth)
         self.assertIn("let requestURL = Constants.URLs.grandSlamAuth", auth)
         self.assertIn("apply_patch(args.dependency, LOGIN_PATCH)", PATCHES.read_text(encoding="utf-8"))
+
+    def test_interactive_registration_is_committed_only_after_login(self):
+        core = ROOT / "SideStore/Core"
+        sign = (core / "Operations/StandaloneOperations/SignInOperation.swift").read_text(encoding="utf-8")
+        self.assertLess(sign.index("AnisetteSignIn.$current.withValue"), sign.index("try await AuthManager.shared.signIn("))
+        self.assertLess(sign.index("try await AuthManager.shared.signIn("), sign.index("await attempt.commit()"))
+        self.assertEqual(sign.count("try await AuthManager.shared.signIn("), 1)
+        for name in ("AnisetteProvider", "OnDeviceAnisetteManager"):
+            code = (core / f"Anisette/{name}.swift").read_text(encoding="utf-8")
+            self.assertIn("await AnisetteConfigManager.shared.prepareRegistration(", code)
+            self.assertIn("await registration.accept(", code)
+            self.assertNotIn(".anisetteAdiBlob =", code)
 
     @unittest.skipUnless(shutil.which("swiftc"), "Swift compiler required")
     def test_real_request_default_legacy_and_custom_headers(self):

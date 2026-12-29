@@ -31,9 +31,13 @@ enum AnisetteProvider {
         let routes = rotation.candidates(servers)
         if routes.count > 1 { Task(priority: .utility) { await AnisetteAvailability.checkFailures() } }
         let provider = SideSign.AnisetteDataManager.shared
-        let existingBlob = ignoreStoredBlob ? nil : AnisetteConfigManager.shared.anisetteAdiBlob.flatMap { Data(base64Encoded: $0) }
-        let identifier = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
-        let headers = await AnisetteConfigManager.shared.makeRequestHeaders()
+        let (identifier, headers, registration) = await AnisetteConfigManager.shared.prepareRegistration(
+            local: false, ignoreStored: ignoreStoredBlob
+        )
+        // The upstream cache keys on server and UUID alone, even after a profile change.
+        let interactive = AnisetteSignIn.current != nil
+        if interactive || ignoreStoredBlob { provider.clearCache() }
+        defer { if interactive { provider.clearCache() } }
 
         var lastError: Error = AnisetteError.noServersConfigured
         for route in routes {
@@ -43,7 +47,7 @@ enum AnisetteProvider {
                 let (data, blob) = try await provider.fetchAnisetteDataWithFailover(
                     servers: [server],
                     identifier: identifier,
-                    existingAdiBlob: existingBlob,
+                    existingAdiBlob: registration.blob,
                     headers: headers,
                     onError: { error in
                         try await handleServerError(error, handler: handler)
@@ -52,7 +56,7 @@ enum AnisetteProvider {
                 try Task.checkCancellation()
                 rotation.fetched(route)
                 AnisetteReceipt.current?.route = route
-                if let blob { AnisetteConfigManager.shared.anisetteAdiBlob = blob.base64EncodedString() }
+                if let blob { await registration.accept(blob) }
                 return data
             } catch {
                 try Task.checkCancellation()

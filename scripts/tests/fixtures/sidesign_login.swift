@@ -13,6 +13,7 @@ import FoundationNetworking
 
 struct AnisetteData {
     let clientInfo = "offline-test"
+    let serialNumber = "fixture-serial"
 }
 
 struct DeveloperPortal {
@@ -25,17 +26,24 @@ func verify(_ config: SideSignHeaders, app: String?, bundle: String?, agent: Str
     let portal = DeveloperPortal(customHeaders: config)
     for operation in ["init", "complete", "apptokens"] {
         let request = try portal.makeAuthenticationRequest(
-            parameters: ["o": operation], anisetteData: AnisetteData()
+            parameters: ["o": operation, "cpd": ["svct": "fixture", "X-Apple-I-SRL-NO": "fixture-serial"]],
+            anisetteData: AnisetteData()
         )
         precondition(request.url == Constants.URLs.grandSlamAuth && request.httpMethod == "POST")
         precondition(request.value(forHTTPHeaderField: "X-Apple-Client-App-Name") == app)
         precondition(request.value(forHTTPHeaderField: "X-Apple-I-Client-Bundle-Id") == bundle)
         precondition(request.value(forHTTPHeaderField: "X-MMe-Client-Info") == "offline-test")
+        precondition(request.value(forHTTPHeaderField: "X-Apple-I-SRL-NO") == "fixture-serial")
+        precondition(request.value(forHTTPHeaderField: "X-Apple-App-Info") == config.grandSlam.authApp)
         precondition(request.value(forHTTPHeaderField: "User-Agent") == agent)
         let plist = try PropertyListSerialization.propertyList(from: request.httpBody!, format: nil)
-        let fields = plist as! [String: [String: String]]
-        precondition(fields["Header"] == ["Version": config.grandSlam.headerVersion])
-        precondition(fields["Request"] == ["o": operation])
+        let fields = plist as! [String: Any]
+        precondition(fields["Header"] as? [String: String] == ["Version": config.grandSlam.headerVersion])
+        let params = fields["Request"] as! [String: Any]
+        precondition(params["o"] as? String == operation)
+        let cpd = params["cpd"] as! [String: String]
+        precondition(cpd["capp"] == app && cpd["svct"] == "fixture")
+        precondition(cpd["X-Apple-I-SRL-NO"] == request.value(forHTTPHeaderField: "X-Apple-I-SRL-NO"))
     }
 }
 
@@ -61,3 +69,21 @@ custom.grandSlam.clientAppName = ""
 try verify(custom, app: nil, bundle: "invalid.example.fixture", agent: Constants.GrandSlam.userAgent)
 custom.grandSlam.clientBundleID = ""
 try verify(custom, app: nil, bundle: nil, agent: Constants.GrandSlam.userAgent)
+
+#if canImport(CryptoKit)
+import CryptoKit
+// REGISTRATION
+let first = Data("original".utf8)
+let current = Data("same-configuration".utf8)
+let stamp = SignInRegistration.digest(current, first)
+let before = SignInRegistration(profile: current, stored: first, stamp: nil, interactive: false, configured: nil)
+precondition(before.blob == first && before.serial == nil)
+let updated = SignInRegistration(profile: current, stored: first, stamp: nil, interactive: true, configured: "0")
+precondition(updated.blob == nil && updated.serial == "C02000000000")
+let saved = SignInRegistration(profile: current, stored: first, stamp: stamp, interactive: true, configured: nil)
+precondition(saved.blob == first && saved.serial == updated.serial)
+let changed = SignInRegistration(profile: Data(), stored: first, stamp: stamp, interactive: true, configured: "custom")
+precondition(changed.blob == nil && changed.serial == "custom")
+let replaced = SignInRegistration(profile: current, stored: Data([42]), stamp: stamp, interactive: true, configured: "")
+precondition(replaced.blob == nil && replaced.serial == updated.serial)
+#endif

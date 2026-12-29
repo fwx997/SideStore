@@ -6,6 +6,7 @@
 //
 
 import Foundation
+import CryptoKit
 import AnisetteKit
 import SideSign
 
@@ -40,6 +41,59 @@ public struct AnisetteConfig: Codable, Equatable {
         self.customXcodeVersion = customXcodeVersion
         self.customSerialNumber = customSerialNumber
         self.customRoutingInfo = customRoutingInfo
+    }
+}
+
+// Only an interactive sign-in can replace an unversioned registration.
+// A refresh must keep the profile that was used to obtain its session.
+struct SignInRegistration: Sendable {
+    static let key = "SideStore.anisette.registration.v1"
+    let profile: Data
+    let blob: Data?
+    let serial: String?
+
+    static func resolvedSerial(_ configured: String?) -> String {
+        let value = configured?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return value.isEmpty || value == "0" ? "C02000000000" : value
+    }
+
+    static func digest(_ profile: Data, _ blob: Data) -> Data {
+        Data(SHA256.hash(data: profile + blob))
+    }
+
+    init(profile: Data, stored: Data?, stamp: Data?, interactive: Bool, configured: String?) {
+        self.profile = profile
+        let current = stored.map { Self.digest(profile, $0) == stamp } ?? false
+        blob = interactive && !current ? nil : stored
+        serial = current || interactive || stored == nil ? Self.resolvedSerial(configured) : configured
+    }
+
+    func save(_ data: Data) {
+        AnisetteConfigManager.shared.anisetteAdiBlob = data.base64EncodedString()
+        UserDefaults.standard.set(Self.digest(profile, data), forKey: Self.key)
+    }
+
+    func accept(_ data: Data) async {
+        if let attempt = AnisetteSignIn.current {
+            await attempt.stage(self, data)
+        } else {
+            save(data)
+        }
+    }
+}
+
+actor AnisetteSignIn {
+    @TaskLocal static var current: AnisetteSignIn?
+    private var pending: (SignInRegistration, Data)?
+
+    func stage(_ registration: SignInRegistration, _ data: Data) {
+        pending = (registration, data)
+    }
+
+    func commit() {
+        guard let (registration, data) = pending else { return }
+        registration.save(data)
+        pending = nil
     }
 }
 
@@ -166,6 +220,23 @@ public actor AnisetteConfigManager {
             if let serial = config.customSerialNumber, !serial.isEmpty { $0.serialNumber = serial }
             if let routing = config.customRoutingInfo, !routing.isEmpty { $0.routingInfo = routing }
         }
+    }
+
+    func prepareRegistration(local: Bool, ignoreStored: Bool = false) -> (UUID, AnisetteRequestHeaders, SignInRegistration) {
+        let identifier = resolveDeviceIdentifier()
+        var headers = makeRequestHeaders()
+        let serial = SignInRegistration.resolvedSerial(headers.serialNumber)
+        let fields = [local ? "local" : "remote", identifier.uuidString, headers.clientInfo ?? "",
+                      headers.deviceID ?? "", headers.localUserID ?? "", serial]
+        let profile = Data(fields.joined(separator: "\u{0}").utf8)
+        let stored = ignoreStored ? nil : anisetteAdiBlob.flatMap { Data(base64Encoded: $0, options: .ignoreUnknownCharacters) }
+        let registration = SignInRegistration(
+            profile: profile, stored: stored?.isEmpty == false ? stored : nil,
+            stamp: UserDefaults.standard.data(forKey: SignInRegistration.key),
+            interactive: AnisetteSignIn.current != nil, configured: headers.serialNumber
+        )
+        headers.serialNumber = registration.serial
+        return (identifier, headers, registration)
     }
 
     public func resolvedXcodeVersion() async -> String {

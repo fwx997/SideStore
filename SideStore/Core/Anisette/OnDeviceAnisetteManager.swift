@@ -106,19 +106,13 @@ public actor OnDeviceAnisetteManager {
     private func generateLocalAnisetteData() async throws -> ALTAnisetteData {
         debugLog("[OnDeviceAnisetteManager] [Fetch] Fetching on-device Anisette headers...")
 
-        let identifierUUID = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
-
-        var existingAdiPbData: Data? = nil
-        if let base64Blob = AnisetteConfigManager.shared.anisetteAdiBlob,
-           let decoded = Data(base64Encoded: base64Blob, options: .ignoreUnknownCharacters),
-           !decoded.isEmpty {
-            existingAdiPbData = decoded
+        let (identifierUUID, headers, registration) = await AnisetteConfigManager.shared.prepareRegistration(local: true)
+        let existingAdiPbData = registration.blob
+        if let decoded = existingAdiPbData {
             debugLog("[OnDeviceAnisetteManager] [Fetch] Reusing existing adi.pb from Keychain (\(decoded.count) bytes)")
         } else {
             debugLog("[OnDeviceAnisetteManager] [Fetch] No existing adi.pb in Keychain -> local in-memory provisioning will be performed")
         }
-
-        let headers = await AnisetteConfigManager.shared.makeRequestHeaders()
 
         let sourceURLString = UserDefaults.standard.menuAnisetteList.isEmpty ? AnisetteServersManager.defaultSource : UserDefaults.standard.menuAnisetteList
         let sourceURL = URL(string: sourceURLString) ?? AppConstants.Anisette.defaultODAMetadataURL
@@ -137,8 +131,8 @@ public actor OnDeviceAnisetteManager {
         try Task.checkCancellation()
 
         if let freshBlob = newAdiPb {
-            AnisetteConfigManager.shared.anisetteAdiBlob = freshBlob.base64EncodedString()
-            debugLog("[OnDeviceAnisetteManager] [Fetch] Fresh local provisioning completed -> saved new adi.pb (\(freshBlob.count) bytes) to Keychain")
+            await registration.accept(freshBlob)
+            debugLog("[OnDeviceAnisetteManager] [Fetch] Fresh local provisioning completed")
         }
 
         debugLog("[OnDeviceAnisetteManager] [Fetch] SUCCESS: AnisetteData generated successfully.")

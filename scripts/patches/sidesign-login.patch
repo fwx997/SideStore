@@ -12,11 +12,10 @@ index 53d30706bb1bec83d9394d94c121d488c66479b0..d7d59d885348e53263b7e3bb05a35867
  
      // https://idmsa.apple.com/appleauth/auth/devices
 diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
-index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..5ea026a96ad6dd8ab3ffbcdb87179eb9df9bec0f 100644
+index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..249a64385588b87161eda61186365abcde176cd6 100644
 --- a/Sources/DeveloperPortal/Authentication.swift
 +++ b/Sources/DeveloperPortal/Authentication.swift
-@@ -302,7 +302,7 @@ public extension DeveloperPortal {
-         return AuthSession(account: account, session: session)
+@@ -303,11 +303,16 @@
      }
  
 -    func sendAuthenticationRequest(parameters requestParameters: [String: any Sendable], anisetteData: AnisetteData) async throws -> [String: any Sendable] {
@@ -24,18 +23,32 @@ index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..5ea026a96ad6dd8ab3ffbcdb87179eb9
          let requestURL = Constants.URLs.grandSlamAuth
          let h = customHeaders
  
-@@ -317,14 +317,25 @@ public extension DeveloperPortal {
-         request.httpMethod = "POST"
+-        let parameters: [String: any Sendable] = [
++        var fields: [String: Any] = requestParameters
++        if var cpd = fields["cpd"] as? [String: Any], !h.grandSlam.clientAppName.isEmpty {
++            cpd["capp"] = h.grandSlam.clientAppName
++            fields["cpd"] = cpd
++        }
++        let parameters: [String: Any] = [
+             "Header": ["Version": h.grandSlam.headerVersion],
+-            "Request": requestParameters
++            "Request": fields
+         ]
+ 
+@@ -318,5 +323,5 @@
          request.httpBody = plistData
  
 -        let headers: [String: String] = [
 +        var headers: [String: String] = [
              "Content-Type": "text/x-xml-plist",
              "X-MMe-Client-Info": anisetteData.clientInfo,
-             "Accept": "*/*",
-             "User-Agent": h.grandSlam.userAgent,
+@@ -325,5 +330,20 @@
              "Connection": "close"
          ]
++        headers["X-Apple-I-SRL-NO"] = anisetteData.serialNumber
++        if !h.grandSlam.authApp.isEmpty {
++            headers["X-Apple-App-Info"] = h.grandSlam.authApp
++        }
 +        if !h.grandSlam.clientBundleID.isEmpty {
 +            headers["X-Apple-I-Client-Bundle-Id"] = h.grandSlam.clientBundleID
 +        }
@@ -50,7 +63,6 @@ index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..5ea026a96ad6dd8ab3ffbcdb87179eb9
 +        let request = try makeAuthenticationRequest(parameters: requestParameters, anisetteData: anisetteData)
  
          if let allHeaders = request.allHTTPHeaderFields {
-             verboseLog("[SideSign] sendAuthenticationRequest HTTP headers: \(prettyJSONString(from: sanitizeHeadersForLogging(allHeaders)))")
 diff --git a/Sources/SideSignHeaders.swift b/Sources/SideSignHeaders.swift
 index e4ae15241774fd4dfc3e3c36fbd03af541aec36e..c1dea813c20f1ee313cbf396c113976491c42cd2 100644
 --- a/Sources/SideSignHeaders.swift
@@ -95,4 +107,4 @@ index e4ae15241774fd4dfc3e3c36fbd03af541aec36e..c1dea813c20f1ee313cbf396c1139764
      }
  
 --
-SideStore/SideSign#15 963bb456041407535948aed989185cce8c129073
+Based on SideStore/SideSign#15 963bb456 with matched app and registration metadata for the personal build.
