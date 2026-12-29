@@ -13,6 +13,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
     
     private weak var presentingViewController: UIViewController?
     private weak var presentedAuthVC: AuthenticationViewController?
+    private var loginCancelled = false
     
     private var credentialsContinuation: CheckedContinuation<(String, String), Error>?
     private var activeAuthCompletionHandler: ((Result<(ALTAccount, ALTAppleAPISession), Error>) -> Void)?
@@ -41,7 +42,15 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
     }
     
     @MainActor
+    func checkLoginCancellation(committing: Bool = false) throws {
+        guard !loginCancelled, !navigationController.isBeingDismissed else { throw CancellationError() }
+        // Once persistence starts, the team and credentials must commit together.
+        if committing { presentedAuthVC?.navigationItem.leftBarButtonItem?.isEnabled = false }
+    }
+
+    @MainActor
     func credentials() async throws -> (String, String) {
+        try checkLoginCancellation()
         guard let presentingViewController = self.presentingViewController else {
             throw OperationError.invalidParameters("SignInFlowHandler: Cannot prompt for credentials because presentingViewController is nil")
         }
@@ -60,18 +69,17 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
             self.presentedAuthVC = authVC
             
             authVC.authenticationHandler = { [weak self] (appleID, password, completionHandler) in
-                guard let self = self else { return }
+                guard let self, let pending = self.credentialsContinuation else { return }
+                self.credentialsContinuation = nil
                 self.activeAuthCompletionHandler = completionHandler
-                if let credsContinuation = self.credentialsContinuation {
-                    self.credentialsContinuation = nil
-                    credsContinuation.resume(returning: (appleID, password))
-                }
+                pending.resume(returning: (appleID, password))
             }
             
             authVC.completionHandler = { [weak self] (result) in
                 guard let self = self else { return }
                 if result == nil {
-                    // Cancelled
+                    self.loginCancelled = true
+                    self.activeAuthCompletionHandler = nil
                     if let credsContinuation = self.credentialsContinuation {
                         self.credentialsContinuation = nil
                         credsContinuation.resume(throwing: OperationError.cancelled)
@@ -108,6 +116,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
     
     @MainActor
     func verificationCode(for request: TwoFactorRequest) async throws -> TwoFactorResponse {
+        try checkLoginCancellation()
         guard self.isPresenterAvailable else {
             throw OperationError.invalidParameters("SignInFlowHandler: Cannot prompt for 2FA verification code because presenting view controller is unavailable")
         }
@@ -198,7 +207,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
 
     @MainActor
     func accountRepair(url: URL, message: String) async -> AccountRepairDecision {
-        guard self.isPresenterAvailable else {
+        guard !loginCancelled, !navigationController.isBeingDismissed, self.isPresenterAvailable else {
             return .cancel
         }
 
@@ -516,6 +525,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
     
     @MainActor
     func resolveTeam(_ teams: [ALTTeam]) async throws -> ALTTeam {
+        try checkLoginCancellation()
         guard self.isPresenterAvailable else {
             throw OperationError.invalidParameters("SignInFlowHandler: Cannot resolve team selection because presenting view controller is unavailable")
         }
@@ -725,7 +735,8 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
     
     @MainActor
     func complete() async {
-        if self.navigationController.presentingViewController != nil {
+        self.activeAuthCompletionHandler = nil
+        if self.navigationController.presentingViewController != nil, !self.navigationController.isBeingDismissed {
             self.navigationController.dismiss(animated: true)
         }
     }
@@ -753,6 +764,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
 
     @MainActor
     func warnOutdatedAnisetteServer() async throws -> Bool {
+        try checkLoginCancellation()
         guard let presenter = self.activePresenter else {
             throw OperationError.invalidParameters("SignInFlowHandler: Cannot show outdated anisette warning because presenting view controller is unavailable")
         }

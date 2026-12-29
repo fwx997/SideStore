@@ -31,7 +31,21 @@ final class SelectTeamViewController: UITableViewController
     }
     
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        return self.completionHandler!(.success((self.teams?[indexPath.row])!))
+        guard let teams, teams.indices.contains(indexPath.row) else { return }
+        finish(.success(teams[indexPath.row]))
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        guard isMovingFromParent || isBeingDismissed || navigationController?.isBeingDismissed == true || parent == nil else { return }
+        finish(.failure(CancellationError()))
+    }
+
+    private func finish(_ result: Result<ALTTeam, Swift.Error>) {
+        guard let complete = completionHandler else { return }
+        completionHandler = nil
+        tableView.allowsSelection = false
+        complete(result)
     }
     
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {

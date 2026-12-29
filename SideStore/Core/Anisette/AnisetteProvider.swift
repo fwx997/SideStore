@@ -28,20 +28,21 @@ enum AnisetteProvider {
         }
 
         let rotation = AnisetteRotation.shared
-        let routes = rotation.candidates(servers)
+        let interactive = AnisetteSignIn.current != nil
+        var routes = rotation.candidates(servers, signingIn: interactive)
         if routes.count > 1 { Task(priority: .utility) { await AnisetteAvailability.checkFailures() } }
         let provider = SideSign.AnisetteDataManager.shared
         let (identifier, headers, registration) = await AnisetteConfigManager.shared.prepareRegistration(
             local: false, ignoreStored: ignoreStoredBlob
         )
         // The upstream cache keys on server and UUID alone, even after a profile change.
-        let interactive = AnisetteSignIn.current != nil
         if interactive || ignoreStoredBlob { provider.clearCache() }
         defer { if interactive { provider.clearCache() } }
 
-        var lastError: Error = AnisetteError.noServersConfigured
-        for route in routes {
+        var lastError: Error?
+        while let route = try await AnisetteAvailability.next(&routes, preferFirst: lastError == nil) {
             try Task.checkCancellation()
+            guard rotation.current(route) else { throw CancellationError() }
             guard let server = URL(string: route.address) else { continue }
             do {
                 let (data, blob) = try await provider.fetchAnisetteDataWithFailover(
@@ -54,6 +55,7 @@ enum AnisetteProvider {
                     }
                 )
                 try Task.checkCancellation()
+                guard rotation.current(route) else { throw CancellationError() }
                 rotation.fetched(route)
                 AnisetteReceipt.current?.route = route
                 if let blob { await registration.accept(blob) }
@@ -65,7 +67,8 @@ enum AnisetteProvider {
                 rotation.failed(route)
             }
         }
-        throw lastError
+        try Task.checkCancellation()
+        throw lastError ?? AnisetteError.allServersFailed
     }
 
     private static func handleServerError(_ error: Error, handler: AnisetteServerHandler?) async throws -> Bool {

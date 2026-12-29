@@ -75,13 +75,36 @@ class SideSignLoginTests(unittest.TestCase):
         core = ROOT / "SideStore/Core"
         sign = (core / "Operations/StandaloneOperations/SignInOperation.swift").read_text(encoding="utf-8")
         self.assertLess(sign.index("AnisetteSignIn.$current.withValue"), sign.index("try await AuthManager.shared.signIn("))
-        self.assertLess(sign.index("try await AuthManager.shared.signIn("), sign.index("await attempt.commit()"))
+        loop = sign.split("private func authenticationLoop()", 1)[1].split("private func checkLoginCancellation", 1)[0]
+        sequence = ["try await self.signIn(", "try await self.fetchTeam(",
+                    "try await checkLoginCancellation(committing: true)", "try await self.saveTeamAndAccount(",
+                    "await attempt.commit()", "storeAccount(", "AnisetteRotation.shared.loggedIn(",
+                    "await handler.handleSignInResult(.success"]
+        offsets = [loop.index(step) for step in sequence]
+        self.assertEqual(offsets, sorted(offsets))
+        self.assertIn("try await ALTAppleAPI.shared.fetchTeams(for: account, session: session)", sign)
+        self.assertNotIn("DeveloperPortalProxy.shared.fetchTeams(", sign)
+        self.assertLess(loop.index("continue"), loop.index("try await self.fetchTeam("))
         self.assertEqual(sign.count("try await AuthManager.shared.signIn("), 1)
         for name in ("AnisetteProvider", "OnDeviceAnisetteManager"):
             code = (core / f"Anisette/{name}.swift").read_text(encoding="utf-8")
             self.assertIn("await AnisetteConfigManager.shared.prepareRegistration(", code)
             self.assertIn("await registration.accept(", code)
             self.assertNotIn(".anisetteAdiBlob =", code)
+
+    def test_cancelled_login_and_team_picker_do_not_complete_twice(self):
+        flow = (ROOT / "SideStore/Handlers/SignInFlowHandler.swift").read_text(encoding="utf-8")
+        team = (ROOT / "AltStore/Authentication/SelectTeamViewController.swift").read_text(encoding="utf-8")
+        sign = (ROOT / "SideStore/Core/Operations/StandaloneOperations/SignInOperation.swift").read_text(encoding="utf-8")
+        self.assertIn("self.loginCancelled = true", flow)
+        self.assertIn("guard !loginCancelled, !navigationController.isBeingDismissed", flow)
+        self.assertIn("let pending = self.credentialsContinuation else { return }", flow)
+        self.assertIn("?.checkLoginCancellation(committing: committing)", sign)
+        self.assertIn("try await checkLoginCancellation()\n        return try await AuthManager.shared.signIn(", sign)
+        self.assertIn("guard isMovingFromParent || isBeingDismissed", team)
+        self.assertIn("finish(.failure(CancellationError()))", team)
+        self.assertIn("finish(.success(teams[indexPath.row]))", team)
+        self.assertLess(team.index("completionHandler = nil"), team.index("complete(result)"))
 
     @unittest.skipUnless(shutil.which("swiftc"), "Swift compiler required")
     def test_real_request_default_legacy_and_custom_headers(self):

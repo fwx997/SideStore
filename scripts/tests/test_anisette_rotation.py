@@ -62,6 +62,47 @@ import Foundation
         precondition(r.candidates([urls[2],urls[2]]).count == 1)
         r.select(c)
         precondition(order().first == c)
+        let fresh = r.candidates(urls)
+        r.loggedIn(fresh[1])
+        r.renewed(fresh[2])
+        let restored = AnisetteRotation(defaults: defaults)
+        precondition(restored.candidates(urls, signingIn: true).first?.address == a)
+        precondition(restored.candidates(urls).first?.address == b)
+        precondition(restored.candidates([urls[1]], signingIn: true).first?.address == b)
+        r.select(c)
+        r.loggedIn(fresh[1])
+        precondition(r.candidates(urls, signingIn: true).first?.address == c)
+        r.setRotation(false)
+        precondition(r.candidates(urls, signingIn: true).map(\.address) == [c])
+        r.setRotation(true)
+        let probe = r.candidates(urls)
+        let (ready, _) = try! await AnisetteRotation.firstReady(probe) { route in
+            route.address == b
+        }
+        precondition(ready?.address == b && order().first == c)
+        let (none, failed) = try! await AnisetteRotation.firstReady(probe, limit: 1) { _ in false }
+        precondition(none == nil && failed == Set([a,b,c]))
+        let (timedOut, rejected) = try! await AnisetteRotation.firstReady(
+            probe, limit: 1, timeoutNanoseconds: 5_000_000
+        ) { _ in
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            return true
+        }
+        precondition(timedOut == nil && rejected.isEmpty)
+        r.fetched(probe[0], now: 10)
+        precondition(r.recentlyReady(probe[0], now: 20))
+        precondition(!r.recentlyReady(probe[0], now: 41))
+        r.failed(probe[0], now: 21)
+        precondition(!r.recentlyReady(probe[0], now: 22))
+        let cancelled = Task {
+            try await AnisetteRotation.firstReady(probe) { _ in
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                return true
+            }
+        }
+        cancelled.cancel()
+        do { _ = try await cancelled.value; preconditionFailure() }
+        catch { precondition(error is CancellationError) }
         let receipt = AnisetteReceipt()
         await AnisetteReceipt.$current.withValue(receipt) {
             await Task { AnisetteReceipt.current?.route = routes[2] }.value
@@ -106,7 +147,11 @@ class AnisetteRotationTests(unittest.TestCase):
         self.assertIn("AnisetteReceipt.current?.route = result.1", read("Auth/AuthManager.swift"))
         self.assertIn("renewalServers.issued(receipt.route", read("Operations/PipelineOperations/FetchProvisioningProfilesOperation.swift"))
         self.assertIn("renewalServers.finish(bundleIdentifier", read("Operations/RefreshGroup.swift"))
-        self.assertNotIn(".renewed(", read("Anisette/AnisetteProvider.swift"))
+        provider = read("Anisette/AnisetteProvider.swift")
+        self.assertNotIn(".renewed(", provider)
+        self.assertNotIn(".loggedIn(", provider)
+        self.assertLess(provider.index("AnisetteAvailability.next("), provider.index("fetchAnisetteDataWithFailover("))
+        self.assertIn("servers: [server]", provider)
         self.assertIn("if case .refresh = $0", read("Operations/PipelineRunner.swift"))
 
     def test_sidebar_targets(self):

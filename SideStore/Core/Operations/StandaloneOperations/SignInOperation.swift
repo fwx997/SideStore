@@ -101,16 +101,13 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
     }
     
     private func startAuthentication(reportProgress: @escaping @Sendable (Int64) -> Void) async throws -> SignInResult {
-        let (account, session) = try await self.authenticationLoop()
+        let (team, session) = try await self.authenticationLoop()
 
         let stepWeight: Int64 = self.skipDeviceRegistration ? 33 : 25
         reportProgress(stepWeight)
 
         if self.isCancelled { throw OperationError.cancelled }
 
-        // Resolve Team & Save State
-        let team = try await self.fetchTeam(for: account, session: session)
-        try await self.saveTeamAndAccount(team, makeActive: true)
         reportProgress(stepWeight * 2)
 
         let authResult = try await self.provision(
@@ -123,7 +120,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
         return authResult
     }
 
-    private func authenticationLoop() async throws -> (account: ALTAccount, session: ALTAppleAPISession) {
+    private func authenticationLoop() async throws -> (ALTTeam, ALTAppleAPISession) {
         self.verboseLog("[SignInOperation] authenticationLoop: Requesting credentials...")
         let handler = self.signInHandler
         
@@ -131,33 +128,52 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
             let (appleID, password) = try await handler.credentials()
             if self.isCancelled { throw OperationError.cancelled }
             
+            let attempt = AnisetteSignIn()
+            let receipt = AnisetteReceipt()
+            let result: (ALTAccount, ALTAppleAPISession)
             do {
-                let (account, session) = try await self.signIn(appleID: appleID, password: password)
-                self.debugLog("[SignInOperation] authenticationLoop: signIn succeeded.")
-                
-                await handler.handleSignInResult(.success((account, session)))
-                
-                self.requiresPostAuthFlow = true
-                return (account, session)
+                result = try await self.signIn(appleID: appleID, password: password, attempt: attempt, receipt: receipt)
             } catch {
-                self.debugLog("[SignInOperation] authenticationLoop: Attempt failed with error: \(error)")
+                try await checkLoginCancellation()
+                if error is CancellationError { throw error }
                 await handler.handleSignInResult(.failure(error))
+                continue
             }
+
+            // Team selection and persistence must not re-enter the credentials loop.
+            let (account, session) = result
+            try await checkLoginCancellation()
+            let team = try await self.fetchTeam(for: account, session: session)
+            try await checkLoginCancellation(committing: true)
+            try await self.saveTeamAndAccount(team, makeActive: true)
+            await attempt.commit()
+            storeAccount(appleID: appleID, password: password, session: session)
+            if let route = receipt.route { AnisetteRotation.shared.loggedIn(route) }
+            self.requiresPostAuthFlow = true
+            await handler.handleSignInResult(.success(result))
+            return (team, session)
         }
     }
-    
-    private func signIn(appleID: String, password: String) async throws -> (ALTAccount, ALTAppleAPISession) {
+
+    private func checkLoginCancellation(committing: Bool = false) async throws {
+        try Task.checkCancellation()
+        if self.isCancelled { throw OperationError.cancelled }
+        try await (self.signInHandler as? SignInFlowHandler)?.checkLoginCancellation(committing: committing)
+    }
+
+    private func signIn(appleID: String, password: String, attempt: AnisetteSignIn,
+                        receipt: AnisetteReceipt) async throws -> (ALTAccount, ALTAppleAPISession) {
         self.appleIDEmailAddress = appleID
         
-        let attempt = AnisetteSignIn()
         let anisetteData = try await AnisetteSignIn.$current.withValue(attempt) {
-            try await self.getAnisetteData()
+            try await AnisetteReceipt.$current.withValue(receipt) { try await self.getAnisetteData() }
         }
         let handler = self.signInHandler
         
         let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
 
-        let (account, session) = try await AuthManager.shared.signIn(
+        try await checkLoginCancellation()
+        return try await AuthManager.shared.signIn(
             appleID: appleID,
             password: password,
             anisetteData: anisetteData,
@@ -169,14 +185,13 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
                 try await handler.verificationCode(for: request)
             }
         )
-        
-        await attempt.commit()
+    }
+
+    private func storeAccount(appleID: String, password: String, session: ALTAppleAPISession) {
         AuthManager.shared.adsid = session.dsid
         AuthManager.shared.xcodeToken = session.authToken
         AuthManager.shared.currentAppleID = appleID
         AuthManager.shared.password = password
-        
-        return (account, session)
     }
 
 
@@ -336,7 +351,7 @@ private extension SignInOperation {
 
     private func fetchTeam(for account: ALTAccount, session: ALTAppleAPISession) async throws -> ALTTeam {
         self.verboseLog("[SignInOperation] fetchTeam: Requesting teams from Apple...")
-        let teams = try await DeveloperPortalProxy.shared.fetchTeams(for: account)
+        let teams = try await ALTAppleAPI.shared.fetchTeams(for: account, session: session)
         
         guard !teams.isEmpty else {
             throw DeveloperPortalError.noTeams
