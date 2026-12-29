@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 import urllib.request
 import zipfile
@@ -70,6 +71,20 @@ def validate_strip_receipt(installer_path, receipt):
         raise ValueError("The reused strip size total is incorrect")
 
 
+def store_source(run, artifact):
+    # With a separate workflow repository, head_sha identifies the workflow, not the app.
+    if os.environ["GITHUB_REPOSITORY"] != "fwx997/LiveContainer-CI":
+        return run["head_sha"]
+    match = re.fullmatch(r"SideStore-.+\+([0-9a-f]{8})\.ipa", artifact["name"])
+    if not match:
+        raise ValueError("Expected a versioned SideStore artifact with a source revision")
+    short = match.group(1)
+    commit = subprocess.check_output(["git", "rev-parse", "--verify", short + "^{commit}"], text=True).strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", commit) or not commit.startswith(short):
+        raise ValueError("Could not resolve the SideStore source revision")
+    return commit
+
+
 def main():
     rebuild_sidestore = os.environ.get("REBUILD_SIDESTORE", "false") == "true"
     run_id = os.environ["REUSE_BUILD_RUN"]
@@ -106,20 +121,26 @@ def main():
     validate_strip_receipt(installer_path, json.loads(strip_path.read_text()))
     reused_paths = [installer_path]
     reused_ids = [installer["id"], log_artifacts[0]["id"]]
+    source = os.environ["GITHUB_SHA"]
+    if rebuild_sidestore and os.environ["GITHUB_REPOSITORY"] == "fwx997/LiveContainer-CI":
+        source = subprocess.check_output(["git", "rev-parse", "--verify", "HEAD^{commit}"], text=True).strip()
     if not rebuild_sidestore:
         store = next(item for item in artifacts if item["name"].startswith("SideStore-") and item["name"].endswith(".ipa"))
         store_path = Path("SideStore.ipa")
         download_artifact(store, store_path)
-        version = validate_store(store_path, run["head_sha"])
+        source = store_source(run, store)
+        version = validate_store(store_path, source)
+        if os.environ["GITHUB_REPOSITORY"] == "fwx997/LiveContainer-CI" and store["name"] != f"SideStore-{version}.ipa":
+            raise ValueError("The downloaded SideStore version differs from the original artifact name")
         # Host-only corrections must not conceal changes to application code.
-        subprocess.run(["git", "diff", "--exit-code", run["head_sha"], "HEAD", "--", "AltStore", "SideStore", "Shared",
+        subprocess.run(["git", "diff", "--exit-code", source, "HEAD", "--", "AltStore", "SideStore", "Shared",
                         "Dependencies", "Makefile", "xcconfigs", "scripts/patches", "scripts/apply_signing_patches.py"], check=True)
         with Path(os.environ["GITHUB_ENV"]).open("a") as environment:
             environment.write("SIDESTORE_VERSION=" + version + "\n")
         reused_paths.append(store_path)
         reused_ids.append(store["id"])
     receipt = {"run_id": int(run_id), "mode": "rebuild-sidestore" if rebuild_sidestore else "host-only",
-               "sidestore_source": os.environ["GITHUB_SHA"] if rebuild_sidestore else run["head_sha"],
+               "sidestore_source": source,
                "sideinstaller_source": commit, "verified_steps": sorted(required), "artifacts": reused_ids,
                "strip_receipt_sha256": hashlib.sha256(strip_path.read_bytes()).hexdigest(),
                "sha256": {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in reused_paths}}

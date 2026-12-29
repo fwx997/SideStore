@@ -53,7 +53,7 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
             archive.writestr("Payload/SideInstaller.app/Info.plist", plistlib.dumps({"CFBundleExecutable": "SideInstaller"}))
             archive.writestr("Payload/SideInstaller.app/SideInstaller", b"executable")
 
-    def run_reuse(self, rebuild=False, steps=None, git_failure=False):
+    def run_reuse(self, rebuild=False, steps=None, git_failure=False, external=False):
         successful = SI_STEPS | SS_STEPS if steps is None else steps
         artifacts = [
             {"id": 1, "name": "SideInstaller-and-siboot"},
@@ -61,12 +61,15 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
             {"id": 3, "name": "package-build-logs"},
         ]
 
+        if external:
+            artifacts[1]["name"] = "SideStore-0.7.0+" + OLD_SS_COMMIT[:8] + ".ipa"
+
         def api(path):
             if "/jobs?" in path:
                 return {"jobs": [{"steps": [{"name": name, "conclusion": "success"} for name in successful]}]}
             if "/artifacts?" in path:
                 return {"artifacts": artifacts}
-            return {"head_sha": OLD_SS_COMMIT}
+            return {"head_sha": "e" * 40 if external else OLD_SS_COMMIT}
 
         def download(artifact, destination):
             self.downloaded.append(artifact["id"])
@@ -74,7 +77,7 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
             shutil.copyfile(self.installer if artifact["id"] == 1 else self.store, destination)
 
         environment = {
-            "REUSE_BUILD_RUN": "123", "GITHUB_REPOSITORY": "test/repo", "GITHUB_SHA": NEW_SS_COMMIT,
+            "REUSE_BUILD_RUN": "123", "GITHUB_REPOSITORY": "fwx997/LiveContainer-CI" if external else "test/repo", "GITHUB_SHA": NEW_SS_COMMIT,
             "EXPECTED_SIDEINSTALLER": SI_COMMIT, "GITHUB_ENV": str(self.root / "github-env"),
             "REBUILD_SIDESTORE": "true" if rebuild else "false",
         }
@@ -88,6 +91,8 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
                 stack.enter_context(mock.patch.object(REUSE, "download_strip_receipt",
                     side_effect=lambda artifact, destination: destination.write_bytes(self.strip_bytes)))
                 git = stack.enter_context(mock.patch.object(REUSE.subprocess, "run"))
+                if external:
+                    stack.enter_context(mock.patch.object(REUSE.subprocess, "check_output", return_value=OLD_SS_COMMIT))
                 if git_failure:
                     git.side_effect = subprocess.CalledProcessError(1, ["git", "diff"])
                 REUSE.main()
@@ -129,6 +134,21 @@ class ReuseCombinedArtifactsTests(unittest.TestCase):
         self.assertIn(OLD_SS_COMMIT[:8], (self.root / "github-env").read_text())
         with self.assertRaises(subprocess.CalledProcessError):
             self.run_reuse(git_failure=True)
+
+    def test_external_workflow_uses_app_revision_and_keeps_source_diff_guard(self):
+        receipt, calls = self.run_reuse(external=True)
+        self.assertEqual(receipt["sidestore_source"], OLD_SS_COMMIT)
+        self.assertEqual(calls, 1)
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_reuse(git_failure=True, external=True)
+
+    def test_reject_external_artifact_with_missing_or_inconsistent_revision(self):
+        with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "fwx997/LiveContainer-CI"}):
+            with self.assertRaisesRegex(ValueError, "source revision"):
+                REUSE.store_source({}, {"name": "SideStore-original.ipa"})
+            with mock.patch.object(REUSE.subprocess, "check_output", return_value=NEW_SS_COMMIT):
+                with self.assertRaisesRegex(ValueError, "source revision"):
+                    REUSE.store_source({}, {"name": "SideStore-0.7.0+aaaaaaaa.ipa"})
 
     def test_host_correction_reuses_a_verified_installer_chain(self):
         steps = SS_STEPS | {"Reuse exact verified application artifacts"}
