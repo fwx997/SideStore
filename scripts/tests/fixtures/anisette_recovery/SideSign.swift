@@ -37,6 +37,9 @@ public final class AnisetteDataManager: Sendable {
         public private(set) var mostConcurrent = 0
         private var active = 0
         private var failEveryRequest: AnisetteError?
+        private var delayNanoseconds: UInt64 = 20_000_000
+
+        public func setDelay(_ value: UInt64) { delayNanoseconds = value }
 
         public func reset(failure: AnisetteError? = nil) {
             inputs = []
@@ -52,7 +55,7 @@ public final class AnisetteDataManager: Sendable {
             active += 1
             mostConcurrent = max(mostConcurrent, active)
             defer { active -= 1 }
-            try await Task.sleep(for: .milliseconds(20))
+            try await Task.sleep(nanoseconds: delayNanoseconds)
             if let error = failEveryRequest { throw error }
             if blob == Data([1]) { throw AnisetteError.adiError(code: -45_061, description: "Device not provisioned") }
             return (ALTAnisetteData(request: request), blob == nil ? Data([2]) : nil)

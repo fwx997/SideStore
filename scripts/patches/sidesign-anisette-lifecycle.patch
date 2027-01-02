@@ -111,9 +111,10 @@ diff --git a/Sources/Anisette/AnisetteDataManager.swift b/Sources/Anisette/Anise
                  debugLog("[Anisette Failover] Server [\(triedCount + 1)/\(servers.count)] '\(serverURL.absoluteString)' failed: \(error.localizedDescription)")
              }
 diff --git a/Sources/Anisette/RemoteAnisetteDataProvider.swift b/Sources/Anisette/RemoteAnisetteDataProvider.swift
+index 26c596a..d21761b 100644
 --- a/Sources/Anisette/RemoteAnisetteDataProvider.swift
 +++ b/Sources/Anisette/RemoteAnisetteDataProvider.swift
-@@ -9,7 +9,7 @@
+@@ -9,10 +9,34 @@
  import Foundation
  import AnisetteKit
  
@@ -122,7 +123,47 @@ diff --git a/Sources/Anisette/RemoteAnisetteDataProvider.swift b/Sources/Anisett
      public var requiresLocalLibraries: Bool { false }
  
      public let serverURL: URL
-@@ -44,7 +44,7 @@
++    private let provisioningTimeout: TimeInterval
++
++    private final class ProvisioningDeadline: @unchecked Sendable {
++        private let lock = NSLock()
++        private var active = true
++        private var expired = false
++
++        func expire(_ task: URLSessionWebSocketTask) {
++            let shouldCancel = lock.withLock {
++                guard active else { return false }
++                expired = true
++                active = false
++                return true
++            }
++            if shouldCancel { task.cancel(with: .goingAway, reason: nil) }
++        }
++
++        func finish() -> Bool {
++            lock.withLock {
++                active = false
++                return expired
++            }
++        }
++    }
+ 
+     private final class ProvisioningSessionManager: @unchecked Sendable {
+         private let lock = NSLock()
+@@ -35,19 +59,26 @@ public struct RemoteAnisetteDataProvider: AnisetteDataProvider, Sendable {
+         }
+ 
+         func cancelAll() {
+-            lock.withLock {
+-                for task in activeSessions.values {
+-                    task.cancel(with: .normalClosure, reason: nil)
+-                }
++            let tasks = lock.withLock {
++                let tasks = Array(activeSessions.values)
+                 activeSessions.removeAll()
++                return tasks
+             }
++            for task in tasks { task.cancel(with: .goingAway, reason: nil) }
          }
      }
  
@@ -131,16 +172,114 @@ diff --git a/Sources/Anisette/RemoteAnisetteDataProvider.swift b/Sources/Anisett
  
      public init(serverURL: URL) {
          self.serverURL = serverURL
-@@ -146,7 +146,7 @@
-                           let cpimData = Data(base64Encoded: cpimBase64) else {
-                         throw AnisetteError.badServerResponse(statusCode: -1, payload: "Missing or invalid cpim in GiveEndProvisioningData")
-                     }
--                    let sessionKey = Self.sessionManager.store(webSocketTask)
-+                    let sessionKey = sessionManager.store(webSocketTask)
-                     return (cpimData, sessionKey)
++        self.provisioningTimeout = Constants.Anisette.remoteRequestTimeout
++    }
++
++    init(serverURL: URL, provisioningTimeout: TimeInterval) {
++        precondition(provisioningTimeout > 0 && provisioningTimeout.isFinite)
++        self.serverURL = serverURL
++        self.provisioningTimeout = provisioningTimeout
+     }
  
-                 default:
-@@ -168,7 +168,7 @@
+     public func getAnisetteHeaders(
+@@ -56,6 +87,7 @@ public struct RemoteAnisetteDataProvider: AnisetteDataProvider, Sendable {
+         identifier: [UInt8],
+         adiPb: [UInt8]
+     ) async throws -> AnisetteDataResponse {
++        try Task.checkCancellation()
+         let cleanIdentifier = identifier.map { String(format: "%02x", $0) }.joined()
+         let baseURL = serverURL.absoluteString.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+ 
+@@ -87,6 +119,7 @@ public struct RemoteAnisetteDataProvider: AnisetteDataProvider, Sendable {
+         }
+ 
+         // 2. Fallback to legacy v1 root GET
++        try Task.checkCancellation()
+         var request = URLRequest(url: serverURL)
+         request.cachePolicy = .reloadIgnoringLocalCacheData
+         request.timeoutInterval = Constants.Anisette.remoteRequestTimeout
+@@ -121,42 +154,55 @@ public struct RemoteAnisetteDataProvider: AnisetteDataProvider, Sendable {
+             throw AnisetteError.invalidURL
+         }
+ 
+-        let webSocketTask = URLSession.shared.webSocketTask(with: webSocketURL)
++        try Task.checkCancellation()
++        var request = URLRequest(url: webSocketURL)
++        request.timeoutInterval = provisioningTimeout
++        let webSocketTask = URLSession.shared.webSocketTask(with: request)
++        let sessionKey = sessionManager.store(webSocketTask)
+         webSocketTask.resume()
+ 
+         let cleanIdentifier = identifier.map { String(format: "%02x", $0) }.joined()
+ 
+         do {
+-            while true {
+-                let json = try await receiveWebSocketJSON(from: webSocketTask)
+-                guard let result = json["result"] as? String else {
+-                    throw AnisetteError.badServerResponse(statusCode: -1, payload: "Missing result in WebSocket response")
+-                }
++            let cpim = try await withProvisioningDeadline(webSocketTask) {
++                try await startProvisioningMessages(webSocketTask, identifier: cleanIdentifier, spim: spim)
++            }
++            return (cpim, sessionKey)
++        } catch {
++            _ = sessionManager.retrieve(for: sessionKey)
++            webSocketTask.cancel(with: .goingAway, reason: nil)
++            throw error
++        }
++    }
+ 
+-                switch result {
+-                case "GiveIdentifier":
+-                    try await sendWebSocketJSON(["identifier": cleanIdentifier], to: webSocketTask)
++    private func startProvisioningMessages(_ webSocketTask: URLSessionWebSocketTask,
++                                      identifier: String, spim: [UInt8]) async throws -> Data {
++        while true {
++            try Task.checkCancellation()
++            let json = try await receiveWebSocketJSON(from: webSocketTask)
++            guard let result = json["result"] as? String else {
++                throw AnisetteError.badServerResponse(statusCode: -1, payload: "Missing result in WebSocket response")
++            }
+ 
+-                case "GiveStartProvisioningData":
+-                    let spimBase64 = Data(spim).base64EncodedString()
+-                    try await sendWebSocketJSON(["spim": spimBase64], to: webSocketTask)
++            switch result {
++            case "GiveIdentifier":
++                try await sendWebSocketJSON(["identifier": identifier], to: webSocketTask)
+ 
+-                case "GiveEndProvisioningData":
+-                    guard let cpimBase64 = json["cpim"] as? String,
+-                          let cpimData = Data(base64Encoded: cpimBase64) else {
+-                        throw AnisetteError.badServerResponse(statusCode: -1, payload: "Missing or invalid cpim in GiveEndProvisioningData")
+-                    }
+-                    let sessionKey = Self.sessionManager.store(webSocketTask)
+-                    return (cpimData, sessionKey)
++            case "GiveStartProvisioningData":
++                let spimBase64 = Data(spim).base64EncodedString()
++                try await sendWebSocketJSON(["spim": spimBase64], to: webSocketTask)
+ 
+-                default:
+-                    let msg = json["message"] as? String ?? result
+-                    throw AnisetteError.badServerResponse(statusCode: -1, payload: "Unexpected remote provisioning step: \(msg)")
++            case "GiveEndProvisioningData":
++                guard let cpimBase64 = json["cpim"] as? String,
++                      let cpimData = Data(base64Encoded: cpimBase64) else {
++                    throw AnisetteError.badServerResponse(statusCode: -1, payload: "Missing or invalid cpim in GiveEndProvisioningData")
+                 }
++                return cpimData
++
++            default:
++                let msg = json["message"] as? String ?? result
++                throw AnisetteError.badServerResponse(statusCode: -1, payload: "Unexpected remote provisioning step: \(msg)")
+             }
+-        } catch {
+-            webSocketTask.cancel(with: .normalClosure, reason: nil)
+-            throw error
+         }
+     }
+ 
+@@ -168,18 +214,26 @@ public struct RemoteAnisetteDataProvider: AnisetteDataProvider, Sendable {
          ptm: [UInt8],
          tk: [UInt8]
      ) async throws -> Data {
@@ -149,17 +288,71 @@ diff --git a/Sources/Anisette/RemoteAnisetteDataProvider.swift b/Sources/Anisett
              throw AnisetteError.badServerResponse(statusCode: -1, payload: "Active WebSocket session not found for id \(session)")
          }
          defer {
-@@ -198,6 +198,10 @@
-                 throw AnisetteError.badServerResponse(statusCode: -1, payload: "Remote provisioning end error: \(msg)")
-             }
+             webSocketTask.cancel(with: .normalClosure, reason: nil)
          }
+ 
++        return try await withProvisioningDeadline(webSocketTask) {
++            try await endProvisioningMessages(webSocketTask, ptm: ptm, tk: tk)
++        }
 +    }
 +
-+    func cancelPendingProvisioning() {
-+        sessionManager.cancelAll()
++    private func endProvisioningMessages(_ webSocketTask: URLSessionWebSocketTask,
++                                        ptm: [UInt8], tk: [UInt8]) async throws -> Data {
+         let ptmBase64 = Data(ptm).base64EncodedString()
+         let tkBase64 = Data(tk).base64EncodedString()
+         try await sendWebSocketJSON(["ptm": ptmBase64, "tk": tkBase64], to: webSocketTask)
+ 
+         while true {
++            try Task.checkCancellation()
+             let json = try await receiveWebSocketJSON(from: webSocketTask)
+             guard let result = json["result"] as? String else {
+                 throw AnisetteError.badServerResponse(statusCode: -1, payload: "Missing result in WebSocket response")
+@@ -200,6 +254,38 @@ public struct RemoteAnisetteDataProvider: AnisetteDataProvider, Sendable {
+         }
      }
  
++    func cancelPendingProvisioning() {
++        sessionManager.cancelAll()
++    }
++
++    // Bound the whole phase, including a server that keeps sending the same step.
++    // Closing this socket also wakes Foundation's pending send/receive operation.
++    private func withProvisioningDeadline<Value>(_ socket: URLSessionWebSocketTask,
++                                                operation: () async throws -> Value) async throws -> Value {
++        let deadline = ProvisioningDeadline()
++        let timer = Task {
++            try await Task.sleep(nanoseconds: UInt64(provisioningTimeout * 1_000_000_000))
++            deadline.expire(socket)
++        }
++        defer { timer.cancel() }
++        return try await withTaskCancellationHandler {
++            do {
++                try Task.checkCancellation()
++                let result = try await operation()
++                try Task.checkCancellation()
++                if deadline.finish() { throw URLError(.timedOut) }
++                return result
++            } catch {
++                let expired = deadline.finish()
++                try Task.checkCancellation()
++                if expired { throw URLError(.timedOut) }
++                throw error
++            }
++        } onCancel: {
++            socket.cancel(with: .goingAway, reason: nil)
++        }
++    }
++
      private func sendWebSocketJSON(_ dict: [String: String], to webSocketTask: URLSessionWebSocketTask) async throws {
+         let data = try JSONSerialization.data(withJSONObject: dict)
+         guard let str = String(data: data, encoding: .utf8) else {
+@@ -225,4 +311,4 @@ public struct RemoteAnisetteDataProvider: AnisetteDataProvider, Sendable {
+         }
+         return json
+     }
+-}
++}
+\ No newline at end of file
 diff --git a/Sources/Anisette/ManagedLocalAnisetteDataProvider.swift b/Sources/Anisette/ManagedLocalAnisetteDataProvider.swift
 new file mode 100644
 --- /dev/null
@@ -217,3 +410,5 @@ new file mode 100644
 +        }
 +    }
 +}
+--
+End of reviewed provisioning patch

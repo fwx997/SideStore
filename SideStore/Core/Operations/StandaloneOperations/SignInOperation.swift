@@ -132,7 +132,11 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
             let receipt = AnisetteReceipt()
             let result: (ALTAccount, ALTAppleAPISession)
             do {
-                result = try await self.signIn(appleID: appleID, password: password, attempt: attempt, receipt: receipt)
+                result = try await AuthenticationProgress.$handler.withValue({ [weak self] stage in
+                    await (self?.signInHandler as? SignInFlowHandler)?.updateLoginProgress(stage)
+                }) {
+                    try await self.signIn(appleID: appleID, password: password, attempt: attempt, receipt: receipt)
+                }
             } catch {
                 try await checkLoginCancellation()
                 if error is CancellationError { throw error }
@@ -143,6 +147,7 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
             // Team selection and persistence must not re-enter the credentials loop.
             let (account, session) = result
             try await checkLoginCancellation()
+            await (handler as? SignInFlowHandler)?.updateLoginProgress(.fetchingTeams)
             let team = try await self.fetchTeam(for: account, session: session)
             try await checkLoginCancellation(committing: true)
             try await self.saveTeamAndAccount(team, makeActive: true)

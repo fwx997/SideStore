@@ -28,6 +28,7 @@ enum SignInPreflight {
 enum AnisetteProvider {
     static func fetch(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
         if UserDefaults.standard.useOnDeviceAnisette {
+            await AuthenticationProgress.report(.preparingLocalData)
             debugLog("[AnisetteProvider] Fetching anisette via On-Device Anisette (ODA)...")
             let local = try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
             if AnisetteSignIn.current != nil { try SignInPreflight.validate(local) }
@@ -56,6 +57,7 @@ enum AnisetteProvider {
 
         var lastError: Error?
         var refreshedDirectory = false
+        var routeNumber = 0
         while true {
             guard let route = try await AnisetteAvailability.next(&routes, preferFirst: lastError == nil) else {
                 guard !refreshedDirectory else { break }
@@ -68,6 +70,8 @@ enum AnisetteProvider {
             try Task.checkCancellation()
             guard rotation.current(route) else { throw CancellationError() }
             guard let server = URL(string: route.address) else { continue }
+            routeNumber += 1
+            await AuthenticationProgress.report(.preparingRemoteData(routeNumber))
             do {
                 let (data, blob) = try await provider.fetchAnisetteDataWithFailover(
                     servers: [server],

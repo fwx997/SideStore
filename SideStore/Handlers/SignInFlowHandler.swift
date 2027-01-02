@@ -14,6 +14,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
     private weak var presentingViewController: UIViewController?
     private weak var presentedAuthVC: AuthenticationViewController?
     private var loginCancelled = false
+    private var activeLoginTask: Task<SignInResult, Error>?
     
     private var credentialsContinuation: CheckedContinuation<(String, String), Error>?
     private var activeAuthCompletionHandler: ((Result<(ALTAccount, ALTAppleAPISession), Error>) -> Void)?
@@ -42,6 +43,39 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
     }
     
     @MainActor
+    func runSignIn(_ operation: SignInOperation) async throws -> SignInResult {
+        let request = Task { try await operation.execute() }
+        activeLoginTask = request
+        defer { activeLoginTask = nil }
+        return try await withTaskCancellationHandler {
+            try await request.value
+        } onCancel: {
+            request.cancel()
+            Task { @MainActor [weak self] in self?.cancelSignIn() }
+        }
+    }
+
+    @MainActor
+    func updateLoginProgress(_ stage: AuthenticationProgress.Stage) {
+        guard !loginCancelled else { return }
+        presentedAuthVC?.updateLoginProgress(stage)
+    }
+
+    @MainActor
+    private func cancelSignIn() {
+        self.loginCancelled = true
+        activeLoginTask?.cancel()
+        activeAuthCompletionHandler = nil
+        let pending = credentialsContinuation
+        credentialsContinuation = nil
+        pending?.resume(throwing: CancellationError())
+        presentedAuthVC = nil
+        if navigationController.presentingViewController != nil {
+            navigationController.dismiss(animated: true)
+        }
+    }
+
+    @MainActor
     func checkLoginCancellation(committing: Bool = false) throws {
         guard !loginCancelled, !navigationController.isBeingDismissed else { throw CancellationError() }
         // Once persistence starts, the team and credentials must commit together.
@@ -69,7 +103,10 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
             self.presentedAuthVC = authVC
             
             authVC.authenticationHandler = { [weak self] (appleID, password, completionHandler) in
-                guard let self, let pending = self.credentialsContinuation else { return }
+                guard let self, !self.loginCancelled, let pending = self.credentialsContinuation else {
+                    completionHandler(.failure(CancellationError()))
+                    return
+                }
                 self.credentialsContinuation = nil
                 self.activeAuthCompletionHandler = completionHandler
                 pending.resume(returning: (appleID, password))
@@ -78,17 +115,7 @@ class SignInFlowHandler: AnyObject, SignInHandler, AnisetteServerHandler {
             authVC.completionHandler = { [weak self] (result) in
                 guard let self = self else { return }
                 if result == nil {
-                    self.loginCancelled = true
-                    self.activeAuthCompletionHandler = nil
-                    if let credsContinuation = self.credentialsContinuation {
-                        self.credentialsContinuation = nil
-                        credsContinuation.resume(throwing: OperationError.cancelled)
-                    }
-                    self.presentedAuthVC = nil
-                    
-                    if self.navigationController.presentingViewController != nil {
-                        self.navigationController.dismiss(animated: true)
-                    }
+                    self.cancelSignIn()
                 } else {
                     // Success (dismissed)
                     self.presentedAuthVC = nil

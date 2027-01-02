@@ -16,6 +16,9 @@ final class AuthenticationViewController: UIViewController
     var completionHandler: (((ALTAccount, ALTAppleAPISession, String)?) -> Void)?
     
     private weak var toastView: ToastView?
+    private let loginProgressView = AuthenticationProgressView()
+    private var authenticationAttempt: UUID?
+    private var didAuthenticate = false
     
     @IBOutlet private var appleIDTextField: UITextField!
     @IBOutlet private var passwordTextField: UITextField!
@@ -46,6 +49,7 @@ final class AuthenticationViewController: UIViewController
         
         self.signInButton.activityIndicatorView.style = .medium
         self.signInButton.activityIndicatorView.color = .white
+        configureLoginProgress()
         
         for view in [self.appleIDBackgroundView!, self.passwordBackgroundView!, self.signInButton!]
         {
@@ -99,7 +103,11 @@ final class AuthenticationViewController: UIViewController
     {
         super.viewDidDisappear(animated)
         
-        self.signInButton.isIndicatingActivity = false
+        if isBeingDismissed || navigationController?.isBeingDismissed == true {
+            authenticationAttempt = nil
+            loginProgressView.stop()
+            self.signInButton.isIndicatingActivity = false
+        }
         self.toastView?.dismiss()
     }
 
@@ -131,7 +139,10 @@ private extension AuthenticationViewController
 {
     func update()
     {
-        if let _ = self.validate()
+        let available = authenticationAttempt == nil && !didAuthenticate
+        self.appleIDTextField.isEnabled = available
+        self.passwordTextField.isEnabled = available
+        if available, let _ = self.validate()
         {
             self.signInButton.isEnabled = true
             self.signInButton.alpha = 1.0
@@ -154,71 +165,206 @@ private extension AuthenticationViewController
     }
 }
 
+private extension AuthenticationViewController {
+    func configureLoginProgress() {
+        loginProgressView.isHidden = true
+        if let last = contentStackView.arrangedSubviews.last {
+            contentStackView.setCustomSpacing(16, after: last)
+        }
+        contentStackView.addArrangedSubview(loginProgressView)
+        let height = loginProgressView.heightAnchor.constraint(equalToConstant: 120)
+        height.priority = .defaultHigh
+        height.isActive = true
+    }
+
+    func showLoginProgress() {
+        loginProgressView.isHidden = false
+        view.layoutIfNeeded()
+        let frame = loginProgressView.convert(loginProgressView.bounds, to: scrollView)
+        scrollView.scrollRectToVisible(frame.insetBy(dx: 0, dy: -12), animated: true)
+    }
+}
+
+extension AuthenticationViewController {
+    func updateLoginProgress(_ stage: AuthenticationProgress.Stage) {
+        guard authenticationAttempt != nil else { return }
+        loginProgressView.record(stage)
+    }
+}
+
+private final class AuthenticationProgressView: UITextView {
+    private var timer: Task<Void, Never>?
+    private var started = 0.0
+    private var records: [(time: TimeInterval, message: String)] = []
+    private var stage: AuthenticationProgress.Stage?
+
+    init() {
+        super.init(frame: .zero, textContainer: nil)
+        translatesAutoresizingMaskIntoConstraints = false
+        isEditable = false
+        isSelectable = true
+        backgroundColor = UIColor.white.withAlphaComponent(0.08)
+        textColor = UIColor.white.withAlphaComponent(0.9)
+        font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        textContainerInset = UIEdgeInsets(top: 10, left: 8, bottom: 10, right: 8)
+        layer.cornerRadius = 12
+        accessibilityIdentifier = "signInProgress"
+        accessibilityLabel = "登录进度"
+    }
+
+    required init?(coder: NSCoder) { fatalError("Use init()") }
+    deinit { timer?.cancel() }
+
+    func begin() {
+        stop()
+        records.removeAll()
+        stage = nil
+        started = ProcessInfo.processInfo.systemUptime
+        append("准备登录")
+        timer = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 1_000_000_000) }
+                catch { return }
+                self?.render()
+            }
+        }
+    }
+
+    func stop() {
+        timer?.cancel()
+        timer = nil
+    }
+
+    func finish(_ message: String) {
+        stop()
+        append(message)
+    }
+
+    func record(_ next: AuthenticationProgress.Stage) {
+        guard next != stage else { return }
+        stage = next
+        append(Self.message(for: next))
+        UIAccessibility.post(notification: .announcement, argument: Self.message(for: next))
+    }
+
+    private func append(_ message: String) {
+        records.append((ProcessInfo.processInfo.systemUptime, message))
+        if records.count > 12 { records.removeFirst() }
+        render()
+    }
+
+    private func render() {
+        let now = ProcessInfo.processInfo.systemUptime
+        let lines = records.enumerated().map { index, record in
+            let elapsed = max(0, Int(record.time - started))
+            let timestamp = String(format: "%02d:%02d", elapsed / 60, elapsed % 60)
+            let wait = timer != nil && index == records.count - 1
+                ? " · 等待 \(max(0, Int(now - record.time))) 秒" : ""
+            return "\(timestamp)  \(record.message)\(wait)"
+        }
+        text = lines.joined(separator: "\n")
+        scrollRangeToVisible(NSRange(location: (text as NSString).length, length: 0))
+    }
+
+    private static func message(for stage: AuthenticationProgress.Stage) -> String {
+        switch stage {
+        case .preparingLocalData: return "准备本机设备认证"
+        case .remoteFallback: return "本机认证不可用，改用远程认证"
+        case .preparingRemoteData(let index): return "准备远程设备认证（线路 \(index)）"
+        case .contactingApple: return "联系 Apple 登录服务"
+        case .checkingPassword: return "验证 Apple 账户密码"
+        case .choosingVerificationMethod: return "等待选择验证码接收方式"
+        case .requestingVerificationCode: return "请求发送验证码"
+        case .waitingForVerificationCode: return "等待输入验证码"
+        case .checkingVerificationCode: return "验证验证码"
+        case .accountRepair: return "等待完成 Apple 账户验证"
+        case .fetchingAccount: return "获取 Apple 账户信息"
+        case .fetchingTeams: return "获取开发者账户"
+        }
+    }
+}
+
 private extension AuthenticationViewController
 {
     @IBAction func authenticate()
     {
-        guard let (emailAddress, password) = self.validate() else { return }
-        
+        guard authenticationAttempt == nil, !didAuthenticate,
+              let (emailAddress, password) = self.validate() else { return }
         self.appleIDTextField.resignFirstResponder()
         self.passwordTextField.resignFirstResponder()
-        
+        loginProgressView.begin()
+        showLoginProgress()
+        guard let authenticationHandler else {
+            loginProgressView.finish("登录尚未准备完成，请重试")
+            return
+        }
+
+        let attempt = UUID()
+        authenticationAttempt = attempt
+        self.toastView?.dismiss()
         self.signInButton.isIndicatingActivity = true
-        
-        self.authenticationHandler?(emailAddress, password) { (result) in
-            switch result
-            {
-            case .failure(DeveloperPortalError.userCancelled):
-                debugLog("AuthenticationViewController: Two-factor authentication cancelled by user.")
-                DispatchQueue.main.async {
-                    self.signInButton.isIndicatingActivity = false
-                }
+        update()
 
-            case .failure(DeveloperPortalError.accountRepairRequired):
-                debugLog("AuthenticationViewController: Account repair cancelled by user.")
-                DispatchQueue.main.async {
-                    self.signInButton.isIndicatingActivity = false
-                }
-
-            case .failure(let error as NSError):
-                debugLog("AuthenticationViewController: Authentication failed with error: \(error)")
-                DispatchQueue.main.async {
-                    let error = error.withLocalizedTitle(NSLocalizedString("Failed to Sign In", comment: ""))
-                    let toastView = ToastView(error: error)
-                    toastView.show(in: self)
-                    toastView.backgroundColor = .white
-                    toastView.textLabel.textColor = .altPrimary
-                    toastView.detailTextLabel.textColor = .altPrimary
-                    self.toastView = toastView
-                    
-                    self.signInButton.isIndicatingActivity = false
-                }
-                
-            case .success((let account, let session)):
-                DispatchQueue.main.async {
-                    UIView.performWithoutAnimation {
-                        let title = NSLocalizedString("Authenticated", comment: "")
-                        let image = UIImage(systemName: "checkmark.circle.fill")
-                        self.signInButton.setTitle(title, for: .normal)
-                        self.signInButton.setImage(image, for: .normal)
-                        self.signInButton.isIndicatingActivity = false
-                        self.signInButton.layoutIfNeeded()
-                    }
-                }
-                self.completionHandler?((account, session, password))
-            }
-            
-            DispatchQueue.main.async {
-                self.scrollView.setContentOffset(CGPoint(x: 0, y: -self.view.safeAreaInsets.top), animated: true)
+        authenticationHandler(emailAddress, password) { [weak self] result in
+            Task { @MainActor in
+                guard let self, self.authenticationAttempt == attempt else { return }
+                self.finishAuthentication(result, password: password)
             }
         }
     }
-    
+
+    func finishAuthentication(_ result: Result<(ALTAccount, ALTAppleAPISession), Error>, password: String) {
+        authenticationAttempt = nil
+        signInButton.isIndicatingActivity = false
+        switch result {
+        case .failure(DeveloperPortalError.userCancelled), .failure(is CancellationError):
+            loginProgressView.finish("已取消本次验证")
+        case .failure(DeveloperPortalError.accountRepairRequired):
+            loginProgressView.finish("已取消账户验证")
+        case .failure(let error):
+            loginProgressView.finish(Self.failureProgressMessage(error))
+            let titledError = (error as NSError).withLocalizedTitle(NSLocalizedString("Failed to Sign In", comment: ""))
+            let toast = ToastView(error: titledError)
+            toast.show(in: self)
+            toast.backgroundColor = .white
+            toast.textLabel.textColor = .altPrimary
+            toast.detailTextLabel.textColor = .altPrimary
+            self.toastView = toast
+        case .success((let account, let session)):
+            didAuthenticate = true
+            loginProgressView.finish("登录完成")
+            UIView.performWithoutAnimation {
+                signInButton.setTitle(NSLocalizedString("Authenticated", comment: ""), for: .normal)
+                signInButton.setImage(UIImage(systemName: "checkmark.circle.fill"), for: .normal)
+                signInButton.layoutIfNeeded()
+            }
+            completionHandler?((account, session, password))
+        }
+        update()
+    }
+
+    static func failureProgressMessage(_ error: Error) -> String {
+        var current = error as NSError
+        for _ in 0..<4 {
+            if current.domain == NSURLErrorDomain && current.code == URLError.timedOut.rawValue {
+                return "等待超时，请重试"
+            }
+            guard let underlying = current.userInfo[NSUnderlyingErrorKey] as? NSError else { break }
+            current = underlying
+        }
+        return "登录失败（错误码 \((error as NSError).code)）"
+    }
+
     @IBAction func cancel(_ sender: UIBarButtonItem)
     {
-        self.dismiss(animated: true) { [weak self] in
-            self?.completionHandler?(nil)
-        }
+        authenticationAttempt = nil
+        loginProgressView.finish("已取消登录")
+        signInButton.isIndicatingActivity = false
+        let complete = completionHandler
+        completionHandler = nil
+        complete?(nil)
+        guard !isBeingDismissed, navigationController?.isBeingDismissed != true else { return }
+        dismiss(animated: true)
     }
 }
 

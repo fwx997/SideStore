@@ -168,7 +168,7 @@ public final class AuthManager: @unchecked Sendable {
             skipResign: skipResign,
             skipHowTos: skipHowTos
         )
-        let result = try await signInOperation.execute()
+        let result = try await signInFlowHandler.runSignIn(signInOperation)
         self.team = result.team
         self.session = result.session
         return result

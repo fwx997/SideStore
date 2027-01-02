@@ -20,7 +20,7 @@ SPEC.loader.exec_module(patches)
 BLOBS = {
     "Sources/Constants.swift": "d7d59d885348e53263b7e3bb05a35867da80cd43",
     "Sources/SideSignHeaders.swift": "e4b354c56edaa1e22bd71308a1c543763f2cb123",
-    "Sources/DeveloperPortal/Authentication.swift": "4304877a9cef6fff2e277ccad1f8e19e292c6bcb",
+    "Sources/DeveloperPortal/Authentication.swift": "35e3f3d93933b5e777423036330c37749448f621",
 }
 
 
@@ -113,7 +113,8 @@ class SideSignLoginTests(unittest.TestCase):
         self.assertNotIn("AuthManager.shared.signOut()", cleanup)
         self.assertIn("self.loginCancelled = true", flow)
         self.assertIn("guard !loginCancelled, !navigationController.isBeingDismissed", flow)
-        self.assertIn("let pending = self.credentialsContinuation else { return }", flow)
+        self.assertIn("!self.loginCancelled, let pending = self.credentialsContinuation else {", flow)
+        self.assertIn("completionHandler(.failure(CancellationError()))", flow)
         self.assertIn("?.checkLoginCancellation(committing: committing)", sign)
         self.assertIn("try await checkLoginCancellation()\n        return try await AuthManager.shared.signIn(", sign)
         self.assertIn("guard isMovingFromParent || isBeingDismissed", team)

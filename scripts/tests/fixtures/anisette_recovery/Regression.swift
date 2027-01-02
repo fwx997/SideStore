@@ -98,6 +98,10 @@ enum Regression {
         precondition(custom.makeRequestHeaders().clientInfo == "custom client")
         precondition(HeaderHarness(config: HeaderConfig(clientInfo: "")).makeRequestHeaders().clientInfo == AppConstants.Anisette.defaultClientInfo)
         if CommandLine.arguments.count > 1 {
+            if CommandLine.arguments[1] == "queued-cancel" {
+                try await queuedCancellation()
+                return
+            }
             try await recoveryScenario(CommandLine.arguments[1])
             return
         }
@@ -122,6 +126,28 @@ enum Regression {
         await verifyFailure(.readFailure, stored: fresh, attempts: 1)
         await verifyFailure(rejected, stored: stale, attempts: 2)
         await verifyFailure(rejected, stored: nil, attempts: 1)
+    }
+
+    static func queuedCancellation() async throws {
+        let manager = OnDeviceAnisetteManager.shared
+        let fixture = AnisetteDataManager.fixture
+        await fixture.setDelay(1_500_000_000)
+        let first = Task { try await manager.fetchAnisetteData() }
+        while await fixture.inputs.isEmpty { await Task.yield() }
+        let cancelled = Task { try await manager.fetchAnisetteData() }
+        try await Task.sleep(nanoseconds: 50_000_000)
+        let start = ProcessInfo.processInfo.systemUptime
+        cancelled.cancel()
+        do { _ = try await cancelled.value; preconditionFailure("Expected queue cancellation") }
+        catch { precondition(error is CancellationError) }
+        precondition(ProcessInfo.processInfo.systemUptime - start < 0.5, "A queued cancellation must not wait for the active request")
+        _ = try await first.value
+        await fixture.setDelay(20_000_000)
+        _ = try await manager.fetchAnisetteData()
+        let count = await fixture.inputs.count
+        let concurrent = await fixture.mostConcurrent
+        precondition(count == 2 && concurrent == 1, "Cancellation releases only its queue slot")
+        print("Queued cancellation is immediate; the active and next native requests remain usable")
     }
 
     static func recoveryScenario(_ name: String) async throws {

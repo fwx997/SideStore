@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 from test_combined_distribution import method
+from sign_in_test_support import side_sign_fixture
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,9 +39,12 @@ class SigningErrorLocalizationTests(unittest.TestCase):
             objects = []
             for module in ("AnisetteKit", "SideSign"):
                 compiled = work / (module + ".o")
+                source = fixtures / (module + ".swift")
+                if module == "SideSign":
+                    source = side_sign_fixture(source, work)
                 subprocess.run([SWIFTC, "-parse-as-library", "-I", str(work), "-module-name", module,
                                 "-emit-module-path", str(work / (module + ".swiftmodule")),
-                                "-emit-module", "-emit-object", str(fixtures / (module + ".swift")),
+                                "-emit-module", "-emit-object", str(source),
                                 "-o", str(compiled)], check=True, timeout=90)
                 objects.append(str(compiled))
             executable = work / "anisette-recovery"
@@ -53,7 +57,7 @@ class SigningErrorLocalizationTests(unittest.TestCase):
             subprocess.run([SWIFTC, "-I", str(work), str(manager), str(headers), str(fixtures / "Regression.swift"),
                             *objects, "-o", str(executable)], check=True, timeout=90)
             subprocess.run([str(executable)], check=True, timeout=30)
-            for scenario in ("http401", "pending", "remote-failure", "remote-cancelled"):
+            for scenario in ("http401", "pending", "remote-failure", "remote-cancelled", "queued-cancel"):
                 subprocess.run([str(executable), scenario], check=True, timeout=30)
 
 

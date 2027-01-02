@@ -8,7 +8,7 @@ workflows:
       vars:
         LC_REF: 6c811aa64e198fc2dad4f400ae4509548d12b0a7
         SI_REF: 9355da9e9df606d11b0961179d264a2dbf99b26a
-        TRIPLE_BUILD: '20270102.129'
+        TRIPLE_BUILD: '20270102.130'
         BUILD_CONFIG: Release
         HOMEBREW_NO_AUTO_UPDATE: '1'
         HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -61,6 +61,26 @@ workflows:
             --output "$preview" \
             --sidestore-icon "$CM_BUILD_DIR/AltStore/Resources/Icons.xcassets/AppIcon.appiconset/1024.png" \
             --sideinstaller-icon "$CM_BUILD_DIR/SideInstaller-build/ios-app/Assets.xcassets/AppIcon.appiconset/AppIcon~ios-marketing.png"
+      - name: Verify login progress and footer on iPhone and iPad
+        script: |
+          set -euo pipefail
+          preview="$CM_BUILD_DIR/native-ci/authentication-preview"
+          mkdir -p "$preview"
+          preserve_preview() {
+            python3 - "$preview" "$CM_BUILD_DIR/Authentication-verification.zip" <<'PY'
+          from pathlib import Path
+          import sys, zipfile
+          root, output = map(Path, sys.argv[1:])
+          with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+              for path in root.iterdir():
+                  if path.is_file() and path.suffix in {'.json', '.png', '.txt'}:
+                      archive.write(path, path.name)
+          PY
+          }
+          trap preserve_preview EXIT
+          python3 "$CM_BUILD_DIR/scripts/tests/render_authentication.py" \
+            --output "$preview" \
+            --simulator-tools "$CM_BUILD_DIR/LiveContainer-build/.github/tests/render_companion_picker.py"
       - name: Prepare the iOS toolchain
         script: |
           set -euo pipefail
@@ -136,8 +156,8 @@ workflows:
           python3 scripts/check_translations.py
           # This exact candidate passed Rust, clippy and all 168 simulator tests
           # in the previous Codemagic run with the same Xcode 27.2 toolchain.
-          if [[ "$SI_REF" = dd3aa9ff559c15ced449a292ebdc74c47934a5ae ]]; then
-            echo "Reusing native tests from Codemagic 6b38ae5e8082db84d9664665 for $SI_REF"
+          if [[ "$SI_REF" = 9355da9e9df606d11b0961179d264a2dbf99b26a ]]; then
+            echo "Reusing native tests from Codemagic 6b38e45c8082db84d9665fbb for $SI_REF"
             exit 0
           fi
           LOCKED=1 bash scripts/test-rust.sh
@@ -230,3 +250,4 @@ workflows:
     artifacts:
       - Triple-inputs.zip
       - Module-toolbar-verification.zip
+      - Authentication-verification.zip

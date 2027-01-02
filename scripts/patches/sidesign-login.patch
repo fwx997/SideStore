@@ -10,10 +10,50 @@ index 53d30706bb1bec83d9394d94c121d488c66479b0..d7d59d885348e53263b7e3bb05a35867
      }
  
 diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
-index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..4304877a9cef6fff2e277ccad1f8e19e292c6bcb 100644
+index 0b8e0f2..35e3f3d 100644
 --- a/Sources/DeveloperPortal/Authentication.swift
 +++ b/Sources/DeveloperPortal/Authentication.swift
-@@ -303,11 +303,19 @@
+@@ -9,6 +9,30 @@
+ import Foundation
+ import GSACryptoKit
+ 
++// Only fixed stages reach the login UI; request bodies and account data never do.
++public enum AuthenticationProgress {
++    public enum Stage: Sendable, Equatable {
++        case preparingLocalData
++        case remoteFallback
++        case preparingRemoteData(Int)
++        case contactingApple
++        case checkingPassword
++        case choosingVerificationMethod
++        case requestingVerificationCode
++        case waitingForVerificationCode
++        case checkingVerificationCode
++        case accountRepair
++        case fetchingAccount
++        case fetchingTeams
++    }
++
++    @TaskLocal public static var handler: (@Sendable (Stage) async -> Void)?
++
++    public static func report(_ stage: Stage) async {
++        await handler?(stage)
++    }
++}
++
+ private enum PushedCodeState {
+     @TaskLocal static var handled = false
+ }
+@@ -248,6 +272,7 @@ public extension DeveloperPortal {
+                 }
+ 
+                 debugLog("[SideSign] Account repair required: \(message) (url: \(repairURL.absoluteString)). Prompting accountRepairHandler...")
++                await AuthenticationProgress.report(.accountRepair)
+                 let decision = try await accountRepairHandler(repairURL, message)
+ 
+                 if decision == .cancel {
+@@ -302,13 +327,21 @@ public extension DeveloperPortal {
+         return AuthSession(account: account, session: session)
      }
  
 -    func sendAuthenticationRequest(parameters requestParameters: [String: any Sendable], anisetteData: AnisetteData) async throws -> [String: any Sendable] {
@@ -36,14 +76,17 @@ index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..4304877a9cef6fff2e277ccad1f8e19e
 +            "Request": fields
          ]
  
-@@ -318,5 +326,5 @@
+         let plistData = try PropertyListSerialization.data(fromPropertyList: parameters, format: .xml, options: 0)
+@@ -317,14 +350,30 @@ public extension DeveloperPortal {
+         request.httpMethod = "POST"
          request.httpBody = plistData
  
 -        let headers: [String: String] = [
 +        var headers: [String: String] = [
              "Content-Type": "text/x-xml-plist",
              "X-MMe-Client-Info": anisetteData.clientInfo,
-@@ -325,5 +333,15 @@
+             "Accept": "*/*",
+             "User-Agent": h.grandSlam.userAgent,
              "Connection": "close"
          ]
 +        headers["X-Apple-I-SRL-NO"] = anisetteData.serialNumber
@@ -56,22 +99,136 @@ index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..4304877a9cef6fff2e277ccad1f8e19e
 +    }
 +
 +    func sendAuthenticationRequest(parameters requestParameters: [String: any Sendable], anisetteData: AnisetteData) async throws -> [String: any Sendable] {
++        switch requestParameters["o"] as? String {
++        case "init": await AuthenticationProgress.report(.contactingApple)
++        case "complete": await AuthenticationProgress.report(.checkingPassword)
++        case "apptokens": await AuthenticationProgress.report(.fetchingAccount)
++        default: break
++        }
 +        let request = try makeAuthenticationRequest(parameters: requestParameters, anisetteData: anisetteData)
  
          if let allHeaders = request.allHTTPHeaderFields {
-@@ -901,5 +919,5 @@
+             verboseLog("[SideSign] sendAuthenticationRequest HTTP headers: \(prettyJSONString(from: sanitizeHeadersForLogging(allHeaders)))")
+@@ -332,7 +381,7 @@ public extension DeveloperPortal {
+ 
+         let (data, response): (Data, URLResponse)
+         do {
+-            (data, response) = try await session.data(for: request)
++            (data, response) = try await authenticationData(for: request)
+         } catch {
+             debugLog("[SideSign] sendAuthenticationRequest network error: \(error)")
+             throw error
+@@ -605,7 +654,14 @@ public extension DeveloperPortal {
+ 
+         while true {
+             debugLog("[SideSign] Prompting user with 2FA request (\(currentRequest))...")
++            if case .selectDeliveryMethod = currentRequest {
++                await AuthenticationProgress.report(.choosingVerificationMethod)
++            } else {
++                await AuthenticationProgress.report(.waitingForVerificationCode)
++            }
++            try Task.checkCancellation()
+             let response = try await verificationHandler(currentRequest)
++            try Task.checkCancellation()
+ 
+             switch response {
+                 case .requestTrustedDevice:
+@@ -665,6 +721,7 @@ public extension DeveloperPortal {
+     }
+ 
+     private func sendTrustedDevice2FACodeRequest(context: TwoFactorAuthContext) async throws {
++        await AuthenticationProgress.report(.requestingVerificationCode)
+         debugLog("[SideSign] Requesting trusted device 2FA code...")
+         verboseLog("[SideSign] sendTrustedDevice2FACodeRequest for dsid: \(context.dsid)")
+ 
+@@ -675,7 +732,7 @@ public extension DeveloperPortal {
+             verboseLog("[SideSign] sendTrustedDevice2FACodeRequest HTTP headers: \(prettyJSONString(from: sanitizeHeadersForLogging(allHeaders)))")
+         }
+ 
+-        let (data, response) = try await session.data(for: request)
++        let (data, response) = try await authenticationData(for: request)
+         let httpResponse = response as? HTTPURLResponse
+         let statusCode = httpResponse?.safeStatusCode ?? 0
+         try throwIfXMLUIErrorAlert(in: data, statusCode: statusCode, actionName: "sendTrustedDevice2FACodeRequest")
+@@ -717,7 +774,8 @@ public extension DeveloperPortal {
+             verboseLog("[SideSign] sendPhone2FACodeRequest HTTP headers: \(prettyJSONString(from: sanitizeHeadersForLogging(allHeaders)))")
+         }
+ 
+-        let (data, response) = try await session.data(for: request)
++        await AuthenticationProgress.report(.requestingVerificationCode)
++        let (data, response) = try await authenticationData(for: request)
+         let httpResponse = response as? HTTPURLResponse
+         let statusCode = httpResponse?.safeStatusCode ?? 0
+ 
+@@ -797,6 +855,7 @@ public extension DeveloperPortal {
+     }
+ 
+     private func validateTrustedDevice2FACode(code: String, context: TwoFactorAuthContext) async throws -> TwoFactorAuthValidationResult {
++        await AuthenticationProgress.report(.checkingVerificationCode)
+         var verifyRequest = makeTwoFactorAuthRequest(url: Constants.URLs.grandSlamValidate, context: context)
+         verifyRequest.setValue(code, forHTTPHeaderField: "security-code")
+ 
+@@ -805,7 +864,7 @@ public extension DeveloperPortal {
+         }
+ 
+         debugLog("[SideSign] Verifying trusted device security code...")
+-        let (verifyData, verifyResponse) = try await session.data(for: verifyRequest)
++        let (verifyData, verifyResponse) = try await authenticationData(for: verifyRequest)
+         let verifyHttpResponse = verifyResponse as? HTTPURLResponse
+         let verifyStatusCode = verifyHttpResponse?.safeStatusCode ?? 0
+ 
+@@ -829,7 +888,8 @@ public extension DeveloperPortal {
+         }
+ 
+         debugLog("[SideSign] Verifying secondary security code...")
+-        let (verifyData, verifyResponse) = try await session.data(for: verifyRequest)
++        await AuthenticationProgress.report(.checkingVerificationCode)
++        let (verifyData, verifyResponse) = try await authenticationData(for: verifyRequest)
+         let verifyHttpResponse = verifyResponse as? HTTPURLResponse
+         let verifyStatusCode = verifyHttpResponse?.safeStatusCode ?? 0
+ 
+@@ -900,7 +960,7 @@ public extension DeveloperPortal {
+         var request = URLRequest(url: url)
          let a = context.anisetteData
          let h = customHeaders
 -        let headers: [String: String] = [
 +        var headers: [String: String] = [
              "Accept": "application/x-buddyml",
              "Accept-Language": "en-us",
-@@ -921,4 +939,5 @@
+             "Content-Type": "application/x-plist",
+@@ -920,12 +980,30 @@ public extension DeveloperPortal {
+             "X-Apple-I-TimeZone": a.timeZone,
              "Connection": "close"
          ]
 +        headers.merge(h.grandSlam.applicationHeaders) { _, value in value }
          headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
          return request
+     }
+ 
++    // URLSession's async data API cooperates with task cancellation. The deadline
++    // bounds each request; time spent choosing or typing a code is outside it.
++    internal func authenticationData(for request: URLRequest, timeout: TimeInterval = 30) async throws -> (Data, URLResponse) {
++        try Task.checkCancellation()
++        return try await withThrowingTaskGroup(of: (Data, URLResponse).self) { group in
++            group.addTask { try await self.session.data(for: request) }
++            group.addTask {
++                try await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))
++                throw URLError(.timedOut)
++            }
++            defer { group.cancelAll() }
++            guard let response = try await group.next() else { throw CancellationError() }
++            try Task.checkCancellation()
++            return response
++        }
++    }
++
+     private func parsePlistOrJSON(_ data: Data) -> [String: any Sendable]? {
+            (try? PropertyListSerialization.propertyList(from: data, format: nil)) as? [String: any Sendable]
+         ?? (try? JSONSerialization.jsonObject(with: data, options: [])) as? [String: any Sendable]
+     }
+-}
++}
+\ No newline at end of file
 diff --git a/Sources/SideSignHeaders.swift b/Sources/SideSignHeaders.swift
 index e4ae15241774fd4dfc3e3c36fbd03af541aec36e..e4b354c56edaa1e22bd71308a1c543763f2cb123 100644
 --- a/Sources/SideSignHeaders.swift

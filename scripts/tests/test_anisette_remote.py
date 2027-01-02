@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from test_combined_distribution import method
+from sign_in_test_support import side_sign_fixture
 
 ROOT = Path(__file__).resolve().parents[2]
 CORE = ROOT / "SideStore/Core/Anisette"
@@ -18,10 +19,11 @@ class RemoteRegistrationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="anisette-remote-") as temporary:
             directory = Path(temporary)
             module = directory / "SideSign.o"
+            fixture = side_sign_fixture(FIXTURE / "SideSign.swift", directory)
             subprocess.run([
                 "swiftc", "-swift-version", "6", "-parse-as-library", "-module-name", "SideSign",
                 "-emit-module-path", str(directory / "SideSign.swiftmodule"), "-emit-module",
-                "-emit-object", str(FIXTURE / "SideSign.swift"), "-o", str(module),
+                "-emit-object", str(fixture), "-o", str(module),
             ], check=True, timeout=90)
             source = (CORE / "AnisetteAvailability.swift").read_text(encoding="utf-8")
             regression = (FIXTURE / "Regression.swift").read_text(encoding="utf-8")

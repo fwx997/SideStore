@@ -14,7 +14,8 @@ public actor OnDeviceAnisetteManager {
     public static let shared = OnDeviceAnisetteManager()
 
     private let provider: AnisetteDataManager
-    private var pendingFetch: Task<Void, Never>?
+    private var fetchInProgress = false
+    private var waitingFetches: [(id: UUID, continuation: CheckedContinuation<Void, Error>)] = []
     private var rejectedLocalProvisioning: Error?
     private var remoteNeedsProvisioning = true
 
@@ -49,18 +50,40 @@ public actor OnDeviceAnisetteManager {
     public func fetchAnisetteData() async throws -> ALTAnisetteData {
         // The native provider writes below the device identifier's provisioning
         // directory. Serialize those writes without reusing one-time passwords.
-        let previous = pendingFetch
-        let request = Task {
-            await previous?.value
+        try await acquireFetch()
+        defer { releaseFetch() }
+        try Task.checkCancellation()
+        return try await generateAnisetteData()
+    }
+
+    private func acquireFetch() async throws {
+        let id = UUID()
+        try await withTaskCancellationHandler {
             try Task.checkCancellation()
-            return try await self.generateAnisetteData()
-        }
-        pendingFetch = Task { _ = await request.result }
-        return try await withTaskCancellationHandler {
-            try await request.value
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                guard fetchInProgress else {
+                    fetchInProgress = true
+                    continuation.resume()
+                    return
+                }
+                waitingFetches.append((id, continuation))
+            }
         } onCancel: {
-            request.cancel()
+            Task { await self.cancelWaitingFetch(id) }
         }
+    }
+
+    private func cancelWaitingFetch(_ id: UUID) {
+        guard let index = waitingFetches.firstIndex(where: { $0.id == id }) else { return }
+        waitingFetches.remove(at: index).continuation.resume(throwing: CancellationError())
+    }
+
+    private func releaseFetch() {
+        guard !waitingFetches.isEmpty else {
+            fetchInProgress = false
+            return
+        }
+        waitingFetches.removeFirst().continuation.resume()
     }
 
     private func generateAnisetteData() async throws -> ALTAnisetteData {
@@ -77,6 +100,7 @@ public actor OnDeviceAnisetteManager {
     }
 
     private func fetchRemoteAfterRejection() async throws -> ALTAnisetteData {
+        await AuthenticationProgress.report(.remoteFallback)
         do {
             let result = try await AnisetteProvider.fetchRemote(ignoreStoredBlob: remoteNeedsProvisioning)
             remoteNeedsProvisioning = false
