@@ -397,18 +397,37 @@ workflows:
         set -o pipefail
         make build fakesign ipa 2>&1 | tee "$RUNNER_TEMP/sidestore-build.log" | xcbeautify
         unzip -tq SideStore.ipa
+    - name: Convert SideStore with the pinned production embedding script
+      script: |
+        set -euo pipefail
+        cd "$CM_BUILD_DIR/LiveContainer-build"
+        export SIDESTORE_IPA_PATH="$CM_BUILD_DIR/SideStore.ipa"
+        python3 - <<'PY'
+        from pathlib import Path
+        source = Path('.github/build_github.sh').read_text()
+        converter = source.split('# Build the same pinned converter', 1)[1].split('# move lc to working folder', 1)[0]
+        embedding = source.split('# download SideStore', 1)[1].split('# The optional third application', 1)[0]
+        script = '#!/bin/sh\nset -eu\nmkdir -p tmp Payload/LiveContainer.app/Frameworks Payload/LiveContainer.app/PlugIns\n'
+        script += '# Build the same pinned converter' + converter + '# download SideStore' + embedding
+        script += '\nfind Payload -type d -name _CodeSignature -prune -exec rm -rf {} +\n'
+        script += 'ldid -S.github/sidelc/LiveWidgetExtension_adhoc.xml Payload/LiveContainer.app/PlugIns/LiveWidgetExtension.appex/LiveWidgetExtension\n'
+        Path('../native-ci/embed-reviewed-sidestore.sh').write_text(script)
+        PY
+        sh "$CM_BUILD_DIR/native-ci/embed-reviewed-sidestore.sh"
+        zip -q -r "$CM_BUILD_DIR/SideStore-embedded.zip" Payload -x '._*' -x '.DS_Store' -x '__MACOSX'
+        unzip -tq "$CM_BUILD_DIR/SideStore-embedded.zip"
     - name: Record changed application inputs for verified baseline reuse
       script: |
         set -euo pipefail
         bundle="$CM_BUILD_DIR/native-ci/refresh-delivery"
         mkdir -p "$bundle"
-        cp "$CM_BUILD_DIR/SideStore.ipa" "$bundle/"
+        cp "$CM_BUILD_DIR/SideStore.ipa" "$CM_BUILD_DIR/SideStore-embedded.zip" "$bundle/"
         cd "$bundle"
         unzip -tq SideStore.ipa
         printf '%s\n' "$CM_BUILD_ID" "$CM_COMMIT" "$LC_REF" "$SI_REF" "$TRIPLE_BUILD" > revisions.txt
         xcodebuild -version >> revisions.txt
-        shasum -a 256 SideStore.ipa revisions.txt > SHA256SUMS
-        zip -0 -q "$CM_BUILD_DIR/SideStore-refresh.zip" SideStore.ipa revisions.txt SHA256SUMS
+        shasum -a 256 SideStore.ipa SideStore-embedded.zip revisions.txt > SHA256SUMS
+        zip -0 -q "$CM_BUILD_DIR/SideStore-refresh.zip" SideStore.ipa SideStore-embedded.zip revisions.txt SHA256SUMS
         unzip -tq "$CM_BUILD_DIR/SideStore-refresh.zip"
     artifacts:
     - SideStore-refresh.zip
