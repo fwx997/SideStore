@@ -133,8 +133,6 @@ def main():
     spec.loader.exec_module(helpers)
     args.output.mkdir(parents=True, exist_ok=True)
     app = build(args.output)
-    simulator = Path(command("xcode-select", "-p")) / "Applications/Simulator.app"
-    subprocess.run(["open", "-a", str(simulator)], check=True, timeout=30)
     for family, runtime, selected in helpers.simulator_models():
         if family in args.families:
             render(app, family, runtime, selected, args.output)

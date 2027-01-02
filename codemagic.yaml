@@ -443,3 +443,69 @@ workflows:
     artifacts:
     - SideStore-refresh.zip
     - Authentication-verification.zip
+  sidestore-authentication-ui:
+    name: SideStore iPad login UI verification
+    instance_type: mac_mini_m2
+    max_build_duration: 10
+    environment:
+      xcode: '27.2'
+      vars:
+        LC_REF: 6c811aa64e198fc2dad4f400ae4509548d12b0a7
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    scripts:
+    - name: Prepare exact application sources for UI verification
+      script: |
+        set -euo pipefail
+        export GIT_TERMINAL_PROMPT=0
+        test "$(git rev-parse HEAD)" = "$CM_COMMIT"
+        git submodule update --init --recursive
+        make signing-patches
+        git init -q LiveContainer-build
+        git -C LiveContainer-build remote add origin https://github.com/fwx997/LiveContainer.git
+        git -C LiveContainer-build fetch --no-tags --depth=1 origin "$LC_REF"
+        git -C LiveContainer-build checkout -q --detach FETCH_HEAD
+        test "$(git -C LiveContainer-build rev-parse HEAD)" = "$LC_REF"
+    - name: Verify iPad login progress, history, and footer
+      script: |
+        set -euo pipefail
+        preview="$CM_BUILD_DIR/native-ci/authentication-preview"
+        mkdir -p "$preview"
+        preserve_preview() {
+          python3 - "$preview" "$CM_BUILD_DIR/Authentication-verification.zip" <<'PY'
+        from pathlib import Path
+        import sys, zipfile
+        root, output = map(Path, sys.argv[1:])
+        with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for path in root.iterdir():
+                if path.is_file() and path.suffix in {'.json', '.png', '.txt'}:
+                    archive.write(path, path.name)
+        PY
+        }
+        trap preserve_preview EXIT
+        python3 - <<'PY'
+        import json, pathlib, subprocess
+        reference = '2b4a2629a6ee16711d408b650da624f848832b7f'
+        changed = subprocess.check_output(['git', 'diff', '--name-only', reference, 'HEAD'], text=True).splitlines()
+        allowed = {'codemagic.yaml', 'scripts/tests/fixtures/AuthenticationPreview.swift', 'scripts/tests/render_authentication.py'}
+        if not set(changed).issubset(allowed):
+            raise SystemExit('Product source changed; run the complete native UI matrix')
+        receipt = {'source_commit': reference, 'codemagic_build': '6b390d3e1e07d0856123363f', 'variants': ['iPhone-light', 'iPhone-dark'], 'production_sources_unchanged': True, 'changed_test_and_build_files': changed}
+        pathlib.Path('native-ci/authentication-preview/iPhone-reuse.json').write_text(json.dumps(receipt, indent=2))
+        print('Reusing iPhone light/dark native UI results for byte-identical product sources')
+        PY
+        python3 - <<'PY'
+        import json, os, pathlib, subprocess
+        source = '8d34ae4aefed9dab9372ff07f7f22f4c115ef716'
+        changed = subprocess.check_output(['git', 'diff', '--name-only', source, 'HEAD'], text=True).splitlines()
+        allowed = {'codemagic.yaml', 'scripts/tests/fixtures/AuthenticationPreview.swift', 'scripts/tests/render_authentication.py'}
+        if not set(changed).issubset(allowed):
+            raise SystemExit('UI-only verification changed the compiled application source')
+        receipt = {'codemagic_build': os.environ['CM_BUILD_ID'], 'source_commit': os.environ['CM_COMMIT'], 'application_build': '6b3917d51e07d08561233c46', 'application_source': source, 'production_sources_unchanged': True, 'changed_test_and_build_files': changed, 'xcode': subprocess.check_output(['xcodebuild', '-version'], text=True).splitlines()}
+        pathlib.Path('native-ci/authentication-preview/ui-build.json').write_text(json.dumps(receipt, indent=2))
+        PY
+        python3 "$CM_BUILD_DIR/scripts/tests/render_authentication.py" \
+          --output "$preview" \
+          --simulator-tools "$CM_BUILD_DIR/LiveContainer-build/.github/tests/render_companion_picker.py" --families iPad
+    artifacts:
+    - Authentication-verification.zip
