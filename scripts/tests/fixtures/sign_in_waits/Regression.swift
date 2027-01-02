@@ -124,7 +124,7 @@ final class SignInOperation: Sendable {
         precondition(data == Data([9]))
     }
 
-    static func timeout(_ operation: () async throws -> Void) async throws {
+    static func timeout(_ operation: @Sendable () async throws -> Void) async throws {
         let begin = ProcessInfo.processInfo.systemUptime
         do { try await operation(); preconditionFailure("Expected a timeout") }
         catch { precondition((error as? URLError)?.code == .timedOut, "Preserve timeout so failover can advance: \(error)") }
