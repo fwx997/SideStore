@@ -87,7 +87,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Sec-WebSocket-Accept", accept)
         self.end_headers()
         if mode == "silent" or mode == "retry" and count == 1:
-            self.receive()
+            self.ignore_until_disconnect()
             return
         if mode == "repeat":
             while True:
@@ -102,10 +102,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send({"result": "GiveEndProvisioningData", "cpim": "Bwg="})
         self.receive()
         if mode == "end-silent":
-            self.receive()
+            self.ignore_until_disconnect()
             return
         self.send({"result": "ProvisioningSuccess", "adi_pb": "CQ=="})
         self.receive()
+
+    def ignore_until_disconnect(self):
+        # No provisioning response, ping reply, or close acknowledgement.
+        while self.rfile.read(1024):
+            pass
 
     def send(self, value):
         payload = json.dumps(value).encode()

@@ -71,6 +71,11 @@ final class OfflineProtocol: URLProtocol, @unchecked Sendable {
     override func stopLoading() { Self.lock.withLock { Self.stops += 1 } }
 }
 
+actor RequestState {
+    private(set) var finished = false
+    func finish() { finished = true }
+}
+
 actor StageRecorder {
     private(set) var stages: [AuthenticationProgress.Stage] = []
     func add(_ stage: AuthenticationProgress.Stage) { stages.append(stage) }
@@ -165,11 +170,29 @@ final class SignInOperation: Sendable {
         let independent = provider("success", timeout: 5)
         let independentSession = try await start(independent)
         let owned = provider("silent", timeout: 5)
-        let pending = Task { try await start(owned) }
+        let state = RequestState()
+        let pending = Task {
+            do {
+                let value = try await start(owned)
+                await state.finish()
+                return value
+            } catch {
+                await state.finish()
+                throw error
+            }
+        }
         try await Task.sleep(nanoseconds: 80_000_000)
+        let alreadyFinished = await state.finished
+        precondition(!alreadyFinished, "The ownership check needs an active initial receive")
+        let cleanupStarted = ProcessInfo.processInfo.systemUptime
         owned.cancelPendingProvisioning()
         do { _ = try await pending.value; preconditionFailure("Cleanup missed the initial receive") }
-        catch { precondition((error as? URLError)?.code == .cancelled) }
+        catch {
+            // Closing a WebSocket may report POSIX ENOTCONN or URL cancellation.
+            // Task cancellation and deadlines are normalized by their own paths.
+            precondition(ProcessInfo.processInfo.systemUptime - cleanupStarted < 2,
+                         "Owned cleanup must wake the initial receive before its deadline")
+        }
         try await end(independent, independentSession)
         let neverStarted = Task {
             withUnsafeCurrentTask { $0?.cancel() }
