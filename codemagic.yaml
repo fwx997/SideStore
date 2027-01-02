@@ -59,12 +59,29 @@ workflows:
           printf '%s\n' '#!/bin/sh' "exec \"$cross_tools/bin/python\" -m ziglang \"\$@\"" > "$cross_tools/bin/zig"
           chmod +x "$cross_tools/bin/zig"
           export PATH="$cross_tools/bin:$PATH" RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static"
-          zig version
+          test "$(zig version)" = 0.17.1
+          command -v cargo-zigbuild
           probe_dir="$(mktemp -d "$RUNNER_TEMP/zig-link-probe.XXXXXX")"
           mkdir -p "$probe_dir/src"
           printf '%s\n' '[package]' 'name = "zig-link-probe"' 'version = "0.0.0"' 'edition = "2021"' > "$probe_dir/Cargo.toml"
           printf '%s\n' 'fn main() {}' > "$probe_dir/src/main.rs"
           cargo +1.100.1 zigbuild --manifest-path "$probe_dir/Cargo.toml" --release --target aarch64-unknown-linux-musl
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-siboot"
+          cd "$GITHUB_WORKSPACE/SideInstaller-build"
+          cargo +1.100.1 zigbuild --manifest-path bootstrap/Cargo.toml --locked --release --target aarch64-unknown-linux-musl
+          python3 - "$CARGO_TARGET_DIR/aarch64-unknown-linux-musl/release/siboot" <<'PY'
+          import pathlib, struct, sys
+          data = pathlib.Path(sys.argv[1]).read_bytes()
+          if data[:6] != b'\x7fELF\x02\x01' or struct.unpack_from('<HH', data, 16) != (2, 183):
+              sys.exit('Expected an ARM64 ELF executable')
+          start, = struct.unpack_from('<Q', data, 32)
+          size, count = struct.unpack_from('<HH', data, 54)
+          if not count or size < 56 or start + size * count > len(data):
+              sys.exit('Invalid program headers')
+          if any(struct.unpack_from('<I', data, start + size*i)[0] == 3 for i in range(count)):
+              sys.exit('Unexpected ELF interpreter')
+          print('Verified static ARM64 siboot')
+          PY
       - name: Test LiveContainer maintenance, refresh, and shortcuts
         script: |
           set -euo pipefail
@@ -116,7 +133,7 @@ workflows:
           set -o pipefail
           make build fakesign ipa 2>&1 | tee "$RUNNER_TEMP/sidestore-build.log" | xcbeautify
           unzip -tq SideStore.ipa
-      - name: Build SideInstaller and the separate Minis bootstrap
+      - name: Build SideInstaller and package the separate Minis bootstrap
         script: |
           set -euo pipefail
           export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
@@ -128,10 +145,7 @@ workflows:
           cd SideInstaller-build
           VERSION=2.7.1 BUILD_NUMBER="$TRIPLE_BUILD" bash scripts/build-ipa.sh
           unzip -tq build/SideInstaller.ipa
-          cross_tools="$RUNNER_TEMP/siboot-cross"
-          export PATH="$cross_tools/bin:$PATH" CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-siboot"
-          export RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static"
-          cargo +1.100.1 zigbuild --manifest-path bootstrap/Cargo.toml --locked --release --target aarch64-unknown-linux-musl
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-siboot"
           transport="$RUNNER_TEMP/sideinstaller-transport"
           mkdir -p "$transport/CertificateReuseBuild"
           unzip -q build/SideInstaller.ipa -d "$transport"
@@ -159,7 +173,7 @@ workflows:
           # Local finalization binds the distribution endpoints before verify_triple.
           export LC_COMBINED_UPDATE_URL="https://distribution.invalid/triple/LiveContainer-triple-local.zip"
           export SIDESTORE_IPA_PATH="$CM_BUILD_DIR/SideStore.ipa"
-          export SIDEINSTALLER_IPA_PATH="$CM_BUILD_DIR/SideInstaller-build/build/SideInstaller.ipa"
+          export SIDEINSTALLER_IPA_PATH="$CM_BUILD_DIR/SideInstaller-transport.ipa"
           export SIDEINSTALLER_LICENSE_PATH="$CM_BUILD_DIR/SideInstaller-build/LICENSE.md"
           sh .github/build_github.sh
       - name: Record input checksums for local distribution
@@ -180,6 +194,7 @@ workflows:
           printf '%s\n' "$CM_BUILD_ID" "$CM_COMMIT" "$LC_REF" "$SI_REF" "$TRIPLE_BUILD" > revisions.txt
           xcodebuild -version >> revisions.txt
           shasum -a 256 ./*.ipa strip-release.json revisions.txt > SHA256SUMS
-          zip -0 -q ../Triple-inputs.zip ./*
+          zip -0 -q "$CM_BUILD_DIR/Triple-inputs.zip" ./*
+          unzip -tq "$CM_BUILD_DIR/Triple-inputs.zip"
     artifacts:
       - Triple-inputs.zip
