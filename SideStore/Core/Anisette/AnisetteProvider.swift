@@ -41,13 +41,10 @@ enum AnisetteProvider {
     static func fetchRemote(handler: AnisetteServerHandler? = nil, ignoreStoredBlob: Bool = false) async throws -> ALTAnisetteData {
         let serverUrlStrings = await AnisetteServersManager.shared.getActiveServerURLs()
         let servers = serverUrlStrings.compactMap { URL(string: $0) }
-        guard !servers.isEmpty else {
-            throw AnisetteError.noServersConfigured
-        }
-
         let rotation = AnisetteRotation.shared
         let interactive = AnisetteSignIn.current != nil
         var routes = rotation.candidates(servers, signingIn: interactive)
+        let initialRoute = routes.first
         if routes.count > 1 { Task(priority: .utility) { await AnisetteAvailability.checkFailures() } }
         let provider = SideSign.AnisetteDataManager.shared
         let (identifier, headers, registration) = await AnisetteConfigManager.shared.prepareRegistration(
@@ -58,7 +55,16 @@ enum AnisetteProvider {
         defer { if interactive { provider.clearCache() } }
 
         var lastError: Error?
-        while let route = try await AnisetteAvailability.next(&routes, preferFirst: lastError == nil) {
+        var refreshedDirectory = false
+        while true {
+            guard let route = try await AnisetteAvailability.next(&routes, preferFirst: lastError == nil) else {
+                guard !refreshedDirectory else { break }
+                refreshedDirectory = true
+                routes = try await AnisetteAvailability.refreshedRoutes(
+                    excluding: Set(serverUrlStrings), signingIn: interactive, initial: initialRoute
+                )
+                continue
+            }
             try Task.checkCancellation()
             guard rotation.current(route) else { throw CancellationError() }
             guard let server = URL(string: route.address) else { continue }
@@ -87,7 +93,7 @@ enum AnisetteProvider {
             }
         }
         try Task.checkCancellation()
-        throw lastError ?? AnisetteError.allServersFailed
+        throw lastError ?? (servers.isEmpty ? AnisetteError.noServersConfigured : AnisetteError.allServersFailed)
     }
 
     private static func handleServerError(_ error: Error, handler: AnisetteServerHandler?) async throws -> Bool {

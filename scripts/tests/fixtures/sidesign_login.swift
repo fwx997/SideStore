@@ -13,7 +13,7 @@ import FoundationNetworking
 
 struct AnisetteData {
     let clientInfo = "offline-test"
-    let serialNumber = "fixture-serial"
+    var serialNumber = "fixture-serial"
 }
 
 struct DeveloperPortal {
@@ -22,18 +22,18 @@ struct DeveloperPortal {
     // BUILD_REQUEST
 }
 
-func verify(_ config: SideSignHeaders, app: String?, bundle: String?, agent: String) throws {
+func verify(_ config: SideSignHeaders, app: String?, bundle: String?, agent: String, serial: String = "fixture-serial") throws {
     let portal = DeveloperPortal(customHeaders: config)
     for operation in ["init", "complete", "apptokens"] {
         let request = try portal.makeAuthenticationRequest(
-            parameters: ["o": operation, "cpd": ["svct": "fixture", "X-Apple-I-SRL-NO": "fixture-serial"]],
-            anisetteData: AnisetteData()
+            parameters: ["o": operation, "cpd": ["svct": "fixture", "X-Apple-I-SRL-NO": serial]],
+            anisetteData: AnisetteData(serialNumber: serial)
         )
         precondition(request.url == Constants.URLs.grandSlamAuth && request.httpMethod == "POST")
         precondition(request.value(forHTTPHeaderField: "X-Apple-Client-App-Name") == app)
         precondition(request.value(forHTTPHeaderField: "X-Apple-I-Client-Bundle-Id") == bundle)
         precondition(request.value(forHTTPHeaderField: "X-MMe-Client-Info") == "offline-test")
-        precondition(request.value(forHTTPHeaderField: "X-Apple-I-SRL-NO") == "fixture-serial")
+        precondition(request.value(forHTTPHeaderField: "X-Apple-I-SRL-NO") == serial)
         precondition(request.value(forHTTPHeaderField: "X-Apple-App-Info") == config.grandSlam.authApp)
         precondition(request.value(forHTTPHeaderField: "User-Agent") == agent)
         let plist = try PropertyListSerialization.propertyList(from: request.httpBody!, format: nil)
@@ -82,7 +82,21 @@ let stamp = SignInRegistration.digest(current, first)
 let before = SignInRegistration(profile: current, stored: first, stamp: nil, interactive: false, configured: nil)
 precondition(before.blob == first && before.serial == nil)
 let updated = SignInRegistration(profile: current, stored: first, stamp: nil, interactive: true, configured: "0")
-precondition(updated.blob == nil && updated.serial == "C02000000000")
+precondition(updated.blob == nil && updated.serial == "C02000010000")
+for previous in [nil, "", "0", "C02000000000", " C02000000000 "] as [String?] {
+    let resolved = SignInRegistration.resolvedSerial(previous)
+    precondition(resolved == "C02000010000")
+    try verify(standard, app: "SideStore", bundle: "com.SideStore.SideStore", agent: Constants.GrandSlam.userAgent, serial: resolved)
+}
+precondition(SignInRegistration.resolvedSerial("custom") == "custom")
+let previousProfile = Data("previous-configuration".utf8)
+let previousStamp = SignInRegistration.digest(previousProfile, first)
+let refresh = SignInRegistration(profile: current, stored: first, stamp: previousStamp,
+                                 interactive: false, configured: nil, previousProfile: previousProfile)
+precondition(refresh.profile == previousProfile && refresh.blob == first && refresh.serial == "C02000000000")
+let signingIn = SignInRegistration(profile: current, stored: first, stamp: previousStamp,
+                                   interactive: true, configured: nil, previousProfile: previousProfile)
+precondition(signingIn.profile == current && signingIn.blob == nil && signingIn.serial == "C02000010000")
 let saved = SignInRegistration(profile: current, stored: first, stamp: stamp, interactive: true, configured: nil)
 precondition(saved.blob == first && saved.serial == updated.serial)
 let changed = SignInRegistration(profile: Data(), stored: first, stamp: stamp, interactive: true, configured: "custom")

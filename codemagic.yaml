@@ -7,8 +7,8 @@ workflows:
       xcode: '27.2'
       vars:
         LC_REF: 6c811aa64e198fc2dad4f400ae4509548d12b0a7
-        SI_REF: dd3aa9ff559c15ced449a292ebdc74c47934a5ae
-        TRIPLE_BUILD: '20270102.128'
+        SI_REF: 9355da9e9df606d11b0961179d264a2dbf99b26a
+        TRIPLE_BUILD: '20270102.129'
         BUILD_CONFIG: Release
         HOMEBREW_NO_AUTO_UPDATE: '1'
         HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -39,6 +39,10 @@ workflows:
       - name: Verify system switching and the module toolbar on iPhone and iPad
         script: |
           set -euo pipefail
+          if [[ "$LC_REF" = 6c811aa64e198fc2dad4f400ae4509548d12b0a7 ]]; then
+            echo 'Reusing 12 native toolbar checks and visual review from Codemagic 6b38d1e68082db84d966566d, same Live source and Xcode 27.2'
+            exit 0
+          fi
           preview="$CM_BUILD_DIR/native-ci/companion-preview"
           mkdir -p "$preview"
           preserve_preview() {

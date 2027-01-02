@@ -77,6 +77,23 @@ enum AnisetteAvailability {
         return winner
     }
 
+    static func refreshedRoutes(excluding attempted: Set<String>, signingIn: Bool,
+                                initial: AnisetteRotation.Route?) async throws -> [AnisetteRotation.Route] {
+        try Task.checkCancellation()
+        let manager = AnisetteServersManager.shared
+        let source = UserDefaults.standard.menuAnisetteList
+        guard !UserDefaults.standard.disableAnisetteRotation,
+              source.isEmpty || source == AnisetteServersManager.defaultSource,
+              !(await manager.isOfflineMode) else { return [] }
+        let rotation = AnisetteRotation.shared
+        if let initial, !rotation.current(initial) { throw CancellationError() }
+        await manager.syncOnFailureIfNeeded()
+        try Task.checkCancellation()
+        if let initial, !rotation.current(initial) { throw CancellationError() }
+        let urls = await manager.getActiveServerURLs().filter { !attempted.contains($0) }
+        return rotation.candidates(urls.compactMap(URL.init(string:)), signingIn: signingIn)
+    }
+
     private static func available(_ url: URL, via client: URLSession) async throws -> Bool {
         let (bytes, response) = try await client.bytes(from: url)
         guard (response as? HTTPURLResponse)?.statusCode == 200, response.expectedContentLength <= 8192 else { return false }

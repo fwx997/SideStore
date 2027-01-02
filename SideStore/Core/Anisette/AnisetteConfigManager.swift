@@ -48,24 +48,29 @@ public struct AnisetteConfig: Codable, Equatable {
 // A refresh must keep the profile that was used to obtain its session.
 struct SignInRegistration: Sendable {
     static let key = "SideStore.anisette.registration.v1"
+    static let defaultSerial = "C02000010000"
+    static let previousDefaultSerial = "C02000000000"
     let profile: Data
     let blob: Data?
     let serial: String?
 
     static func resolvedSerial(_ configured: String?) -> String {
         let value = configured?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return value.isEmpty || value == "0" ? "C02000000000" : value
+        return value.isEmpty || value == "0" || value == previousDefaultSerial ? defaultSerial : value
     }
 
     static func digest(_ profile: Data, _ blob: Data) -> Data {
         Data(SHA256.hash(data: profile + blob))
     }
 
-    init(profile: Data, stored: Data?, stamp: Data?, interactive: Bool, configured: String?) {
-        self.profile = profile
+    init(profile: Data, stored: Data?, stamp: Data?, interactive: Bool, configured: String?, previousProfile: Data? = nil) {
         let current = stored.map { Self.digest(profile, $0) == stamp } ?? false
+        let previous = previousProfile.flatMap { value in stored.map { Self.digest(value, $0) == stamp } } ?? false
+        let preserving = !interactive && previous
+        self.profile = preserving ? (previousProfile ?? profile) : profile
         blob = interactive && !current ? nil : stored
-        serial = current || interactive || stored == nil ? Self.resolvedSerial(configured) : configured
+        serial = preserving ? Self.previousDefaultSerial :
+            (current || interactive || stored == nil ? Self.resolvedSerial(configured) : configured)
     }
 
     func save(_ data: Data) {
@@ -229,11 +234,13 @@ public actor AnisetteConfigManager {
         let fields = [local ? "local" : "remote", identifier.uuidString, headers.clientInfo ?? "",
                       headers.deviceID ?? "", headers.localUserID ?? "", serial]
         let profile = Data(fields.joined(separator: "\u{0}").utf8)
+        let previousFields = Array(fields.dropLast()) + [SignInRegistration.previousDefaultSerial]
+        let previousProfile = serial == SignInRegistration.defaultSerial ? Data(previousFields.joined(separator: "\u{0}").utf8) : nil
         let stored = ignoreStored ? nil : anisetteAdiBlob.flatMap { Data(base64Encoded: $0, options: .ignoreUnknownCharacters) }
         let registration = SignInRegistration(
             profile: profile, stored: stored?.isEmpty == false ? stored : nil,
             stamp: UserDefaults.standard.data(forKey: SignInRegistration.key),
-            interactive: AnisetteSignIn.current != nil, configured: headers.serialNumber
+            interactive: AnisetteSignIn.current != nil, configured: headers.serialNumber, previousProfile: previousProfile
         )
         headers.serialNumber = registration.serial
         return (identifier, headers, registration)
