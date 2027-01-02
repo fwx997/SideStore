@@ -49,6 +49,8 @@ workflows:
           fi
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-unknown-linux-musl
           rustup component add clippy
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+          mkdir -p "$RUNNER_TEMP"
           rustup toolchain install 1.100.1 --profile minimal --target aarch64-unknown-linux-musl
           rustc +1.100.1 --version
           cross_tools="$RUNNER_TEMP/siboot-cross"
