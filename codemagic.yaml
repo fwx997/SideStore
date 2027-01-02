@@ -39,6 +39,8 @@ workflows:
       - name: Prepare the iOS toolchain
         script: |
           set -euo pipefail
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+          mkdir -p "$RUNNER_TEMP"
           for tool in ldid xcbeautify xcodegen wget; do
             command -v "$tool" >/dev/null || brew install "$tool"
           done
@@ -50,6 +52,19 @@ workflows:
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-unknown-linux-musl
           rustup component add clippy
           rustup toolchain install 1.100.1 --profile minimal --target aarch64-unknown-linux-musl
+          rustc +1.100.1 --version
+          cross_tools="$RUNNER_TEMP/siboot-cross"
+          python3 -m venv "$cross_tools"
+          "$cross_tools/bin/pip" install --disable-pip-version-check 'cargo-zigbuild==0.25.1' 'ziglang==0.17.1'
+          printf '%s\n' '#!/bin/sh' "exec \"$cross_tools/bin/python\" -m ziglang \"\$@\"" > "$cross_tools/bin/zig"
+          chmod +x "$cross_tools/bin/zig"
+          export PATH="$cross_tools/bin:$PATH" RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static"
+          zig version
+          probe_dir="$(mktemp -d "$RUNNER_TEMP/zig-link-probe.XXXXXX")"
+          mkdir -p "$probe_dir/src"
+          printf '%s\n' '[package]' 'name = "zig-link-probe"' 'version = "0.0.0"' 'edition = "2021"' > "$probe_dir/Cargo.toml"
+          printf '%s\n' 'fn main() {}' > "$probe_dir/src/main.rs"
+          cargo +1.100.1 zigbuild --manifest-path "$probe_dir/Cargo.toml" --release --target aarch64-unknown-linux-musl
       - name: Test LiveContainer maintenance, refresh, and shortcuts
         script: |
           set -euo pipefail
@@ -114,8 +129,6 @@ workflows:
           VERSION=2.7.1 BUILD_NUMBER="$TRIPLE_BUILD" bash scripts/build-ipa.sh
           unzip -tq build/SideInstaller.ipa
           cross_tools="$RUNNER_TEMP/siboot-cross"
-          python3 -m venv "$cross_tools"
-          "$cross_tools/bin/pip" install --disable-pip-version-check 'cargo-zigbuild==0.24.1' 'ziglang==0.13.0'
           export PATH="$cross_tools/bin:$PATH" CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-siboot"
           export RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static"
           cargo +1.100.1 zigbuild --manifest-path bootstrap/Cargo.toml --locked --release --target aarch64-unknown-linux-musl
