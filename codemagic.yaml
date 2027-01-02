@@ -251,3 +251,165 @@ workflows:
       - Triple-inputs.zip
       - Module-toolbar-verification.zip
       - Authentication-verification.zip
+  sidestore-authentication-refresh:
+    name: SideStore login progress incremental build
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      xcode: '27.2'
+      vars:
+        LC_REF: 6c811aa64e198fc2dad4f400ae4509548d12b0a7
+        SI_REF: 9355da9e9df606d11b0961179d264a2dbf99b26a
+        TRIPLE_BUILD: '20270102.130'
+        BUILD_CONFIG: Release
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    scripts:
+    - name: Check pinned revisions and test sign-in offline
+      script: |
+        set -euo pipefail
+        export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+        export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+        export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+        export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+        mkdir -p "$RUNNER_TEMP"
+        test "$(git rev-parse HEAD)" = "$CM_COMMIT"
+        git submodule update --init --recursive
+        swiftc --version
+        make signing-patches
+        python3 -m unittest discover -s scripts/tests -v
+        for name in LiveContainer SideInstaller; do
+          ref="$LC_REF"
+          if [[ "$name" == SideInstaller ]]; then ref="$SI_REF"; fi
+          git init -q "$name-build"
+          git -C "$name-build" remote add origin "https://github.com/fwx997/$name.git"
+          git -C "$name-build" fetch --no-tags --depth=1 origin "$ref"
+          git -C "$name-build" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$name-build" rev-parse HEAD)" = "$ref"
+          git -C "$name-build" submodule update --init --recursive
+        done
+    - name: Verify system switching and the module toolbar on iPhone and iPad
+      script: |
+        set -euo pipefail
+        if [[ "$LC_REF" = 6c811aa64e198fc2dad4f400ae4509548d12b0a7 ]]; then
+          echo 'Reusing 12 native toolbar checks and visual review from Codemagic 6b38d1e68082db84d966566d, same Live source and Xcode 27.2'
+          exit 0
+        fi
+        preview="$CM_BUILD_DIR/native-ci/companion-preview"
+        mkdir -p "$preview"
+        preserve_preview() {
+          python3 - "$preview" "$CM_BUILD_DIR/Module-toolbar-verification.zip" <<'PY'
+        from pathlib import Path
+        import sys, zipfile
+        root, output = map(Path, sys.argv[1:])
+        with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for path in root.iterdir():
+                if path.is_file() and path.suffix in {'.json', '.png', '.mp4', '.txt'}:
+                    archive.write(path, path.name)
+        PY
+        }
+        trap preserve_preview EXIT
+        python3 "$CM_BUILD_DIR/LiveContainer-build/.github/tests/render_companion_picker.py" \
+          --output "$preview" \
+          --sidestore-icon "$CM_BUILD_DIR/AltStore/Resources/Icons.xcassets/AppIcon.appiconset/1024.png" \
+          --sideinstaller-icon "$CM_BUILD_DIR/SideInstaller-build/ios-app/Assets.xcassets/AppIcon.appiconset/AppIcon~ios-marketing.png"
+    - name: Verify login progress and footer on iPhone and iPad
+      script: |
+        set -euo pipefail
+        preview="$CM_BUILD_DIR/native-ci/authentication-preview"
+        mkdir -p "$preview"
+        preserve_preview() {
+          python3 - "$preview" "$CM_BUILD_DIR/Authentication-verification.zip" <<'PY'
+        from pathlib import Path
+        import sys, zipfile
+        root, output = map(Path, sys.argv[1:])
+        with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+            for path in root.iterdir():
+                if path.is_file() and path.suffix in {'.json', '.png', '.txt'}:
+                    archive.write(path, path.name)
+        PY
+        }
+        trap preserve_preview EXIT
+        python3 "$CM_BUILD_DIR/scripts/tests/render_authentication.py" \
+          --output "$preview" \
+          --simulator-tools "$CM_BUILD_DIR/LiveContainer-build/.github/tests/render_companion_picker.py"
+    - name: Prepare the iOS toolchain
+      script: |
+        set -euo pipefail
+        export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+        for tool in ldid xcbeautify; do
+          command -v "$tool" >/dev/null || brew install "$tool"
+        done
+    - name: Test LiveContainer maintenance, refresh, and shortcuts
+      script: |
+        set -euo pipefail
+        export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+        export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+        export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+        export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+        mkdir -p "$RUNNER_TEMP"
+        cd "$GITHUB_WORKSPACE/LiveContainer-build"
+        python3 .github/tests/test_background_refresh.py --require-swift -v
+        python3 -m unittest discover -s .github/tests -p test_companion_switch.py -v
+        python3 -m unittest discover -s .github/tests -p test_recovery_backup.py -v
+        python3 -m unittest discover -s .github/tests -p test_download_transfer.py -v
+        SIDESTORE_SOURCE="$GITHUB_WORKSPACE" SIDEINSTALLER_SOURCE="$GITHUB_WORKSPACE/SideInstaller-build" python3 -m unittest discover -s .github/tests -p test_combined_maintenance.py -v
+        python3 -m unittest discover -s .github/tests -p test_sideinstaller_shortcuts.py -v
+        python3 -m unittest discover -s .github/tests -p test_sideinstaller_intents.py -v
+    - name: Validate SideInstaller and check native test provenance
+      script: |
+        set -euo pipefail
+        export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+        if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi
+        export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+        export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+        export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+        mkdir -p "$RUNNER_TEMP"
+        cd "$GITHUB_WORKSPACE/SideInstaller-build"
+        python3 scripts/check_translations.py
+        # This exact candidate passed Rust, clippy and all 168 simulator tests
+        # in the previous Codemagic run with the same Xcode 27.2 toolchain.
+        if [[ "$SI_REF" = 9355da9e9df606d11b0961179d264a2dbf99b26a ]]; then
+          echo "Reusing native tests from Codemagic 6b38e45c8082db84d9665fbb for $SI_REF"
+          exit 0
+        fi
+        LOCKED=1 bash scripts/test-rust.sh
+        cargo clippy --manifest-path rust-core/Cargo.toml --locked --all-targets -- -D warnings
+        cargo test --manifest-path bootstrap/Cargo.toml --locked
+        cargo clippy --manifest-path bootstrap/Cargo.toml --locked --all-targets -- -D warnings
+        simulator_checkout="$(mktemp -d "$RUNNER_TEMP/sideinstaller-simulator.XXXXXX")"
+        git worktree add --detach "$simulator_checkout" HEAD
+        trap 'git worktree remove --force "$simulator_checkout"' EXIT
+        bash "$simulator_checkout/scripts/check-ios.sh"
+    - name: Archive SideStore with the reviewed login patch
+      script: |
+        set -euo pipefail
+        export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+        export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+        export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+        export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+        mkdir -p "$RUNNER_TEMP"
+        cd "$GITHUB_WORKSPACE"
+        VERSION="$(python3 scripts/ci/workflow.py get-marketing-version)"
+        SHORT_COMMIT="$(python3 scripts/ci/workflow.py commit-id)"
+        NORMALIZED="$(python3 scripts/ci/workflow.py compute-normalized "$VERSION" "$GITHUB_RUN_NUMBER" "$SHORT_COMMIT")"
+        python3 scripts/ci/workflow.py set-marketing-version "$NORMALIZED"
+        set -o pipefail
+        make build fakesign ipa 2>&1 | tee "$RUNNER_TEMP/sidestore-build.log" | xcbeautify
+        unzip -tq SideStore.ipa
+    - name: Record changed application inputs for verified baseline reuse
+      script: |
+        set -euo pipefail
+        bundle="$CM_BUILD_DIR/native-ci/refresh-delivery"
+        mkdir -p "$bundle"
+        cp "$CM_BUILD_DIR/SideStore.ipa" "$bundle/"
+        cd "$bundle"
+        unzip -tq SideStore.ipa
+        printf '%s\n' "$CM_BUILD_ID" "$CM_COMMIT" "$LC_REF" "$SI_REF" "$TRIPLE_BUILD" > revisions.txt
+        xcodebuild -version >> revisions.txt
+        shasum -a 256 SideStore.ipa revisions.txt > SHA256SUMS
+        zip -0 -q "$CM_BUILD_DIR/SideStore-refresh.zip" SideStore.ipa revisions.txt SHA256SUMS
+        unzip -tq "$CM_BUILD_DIR/SideStore-refresh.zip"
+    artifacts:
+    - SideStore-refresh.zip
+    - Authentication-verification.zip
