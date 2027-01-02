@@ -19,8 +19,8 @@ SPEC.loader.exec_module(patches)
 # Based on SideStore/SideSign#15, 963bb456. Review again on a dependency bump.
 BLOBS = {
     "Sources/Constants.swift": "d7d59d885348e53263b7e3bb05a35867da80cd43",
-    "Sources/SideSignHeaders.swift": "c1dea813c20f1ee313cbf396c113976491c42cd2",
-    "Sources/DeveloperPortal/Authentication.swift": "249a64385588b87161eda61186365abcde176cd6",
+    "Sources/SideSignHeaders.swift": "e4b354c56edaa1e22bd71308a1c543763f2cb123",
+    "Sources/DeveloperPortal/Authentication.swift": "4304877a9cef6fff2e277ccad1f8e19e292c6bcb",
 }
 
 
@@ -46,7 +46,9 @@ def production_code(directory):
     make = auth[auth.index("    func makeAuthenticationRequest("):auth.index("    func sendAuthenticationRequest(")]
     registration = (ROOT / "SideStore/Core/Anisette/AnisetteConfigManager.swift").read_text(encoding="utf-8")
     policy = registration[registration.index("struct SignInRegistration:"):registration.index("    func save(_ data: Data)")] + "}"
-    return FIXTURE.read_text(encoding="utf-8").replace("// REGISTRATION", policy).replace("// CONSTANTS", types).replace(
+    provider = (ROOT / "SideStore/Core/Anisette/AnisetteProvider.swift").read_text(encoding="utf-8")
+    gate = provider[provider.index("enum SignInPreflight {"):provider.index("enum AnisetteProvider {")]
+    return FIXTURE.read_text(encoding="utf-8").replace("// PREFLIGHT", gate).replace("// REGISTRATION", policy).replace("// CONSTANTS", types).replace(
         "// CONFIG", config
     ).replace("// BUILD_REQUEST", make)
 
@@ -70,6 +72,16 @@ class SideSignLoginTests(unittest.TestCase):
         self.assertIn("let request = try makeAuthenticationRequest(", auth)
         self.assertIn("let requestURL = Constants.URLs.grandSlamAuth", auth)
         self.assertIn("apply_patch(args.dependency, LOGIN_PATCH)", PATCHES.read_text(encoding="utf-8"))
+
+    def test_preflight_runs_before_route_selection_and_staging(self):
+        provider = (ROOT / "SideStore/Core/Anisette/AnisetteProvider.swift").read_text(encoding="utf-8")
+        check = provider.index("if interactive { try SignInPreflight.validate(data) }")
+        self.assertLess(check, provider.index("rotation.fetched(route)"))
+        self.assertLess(check, provider.index("await registration.accept(blob)"))
+        self.assertIn("if AnisetteSignIn.current != nil { try SignInPreflight.validate(local) }", provider)
+        auth = (self.directory / "Sources/DeveloperPortal/Authentication.swift").read_text(encoding="utf-8")
+        second = auth.split("private func makeTwoFactorAuthRequest(", 1)[1].split("return request", 1)[0]
+        self.assertLess(second.index("h.grandSlam.applicationHeaders"), second.index("headers.forEach"))
 
     def test_interactive_registration_is_committed_only_after_login(self):
         core = ROOT / "SideStore/Core"

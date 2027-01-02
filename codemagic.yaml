@@ -1,32 +1,167 @@
 workflows:
-  sidestore-login-fix:
-    name: SideStore Apple ID login fix
+  triple-login:
+    name: LiveContainer + SideStore + SideInstaller
     instance_type: mac_mini_m2
-    max_build_duration: 60
+    max_build_duration: 90
     environment:
       xcode: '27.2'
       vars:
+        LC_REF: f8e27641585240e56ce43c6bd7736d12a2cd10d5
+        SI_REF: dd3aa9ff559c15ced449a292ebdc74c47934a5ae
+        TRIPLE_BUILD: '20270102.127'
         BUILD_CONFIG: Release
+        HOMEBREW_NO_AUTO_UPDATE: '1'
+        HOMEBREW_NO_INSTALL_CLEANUP: '1'
     scripts:
-      - name: Run Apple ID login regression
+      - name: Check pinned revisions and test sign-in offline
         script: |
           set -euo pipefail
-          python3 -m unittest scripts.tests.test_sidesign_login -v
-      - name: Install build tools
+          export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+          export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+          export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+          mkdir -p "$RUNNER_TEMP"
+          test "$(git rev-parse HEAD)" = "$CM_COMMIT"
+          git submodule update --init --recursive
+          swiftc --version
+          make signing-patches
+          python3 -m unittest discover -s scripts/tests -v
+          for name in LiveContainer SideInstaller; do
+            ref="$LC_REF"
+            if [[ "$name" == SideInstaller ]]; then ref="$SI_REF"; fi
+            git init -q "$name-build"
+            git -C "$name-build" remote add origin "https://github.com/fwx997/$name.git"
+            git -C "$name-build" fetch --no-tags --depth=1 origin "$ref"
+            git -C "$name-build" checkout -q --detach FETCH_HEAD
+            test "$(git -C "$name-build" rev-parse HEAD)" = "$ref"
+            git -C "$name-build" submodule update --init --recursive
+          done
+      - name: Prepare the iOS toolchain
         script: |
           set -euo pipefail
-          command -v ldid >/dev/null || brew install ldid
-          command -v xcbeautify >/dev/null || brew install xcbeautify
-      - name: Build and fake-sign SideStore
+          for tool in ldid xcbeautify xcodegen wget; do
+            command -v "$tool" >/dev/null || brew install "$tool"
+          done
+          if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -fsS https://sh.rustup.rs | sh -s -- -y --profile minimal
+            source "$HOME/.cargo/env"
+          fi
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-unknown-linux-musl
+          rustup component add clippy
+      - name: Test LiveContainer maintenance, refresh, and shortcuts
         script: |
           set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+          export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+          export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+          mkdir -p "$RUNNER_TEMP"
+          cd "$GITHUB_WORKSPACE/LiveContainer-build"
+          python3 .github/tests/test_background_refresh.py --require-swift -v
+          python3 -m unittest discover -s .github/tests -p test_companion_switch.py -v
+          python3 -m unittest discover -s .github/tests -p test_recovery_backup.py -v
+          python3 -m unittest discover -s .github/tests -p test_download_transfer.py -v
+          SIDESTORE_SOURCE="$GITHUB_WORKSPACE" SIDEINSTALLER_SOURCE="$GITHUB_WORKSPACE/SideInstaller-build" python3 -m unittest discover -s .github/tests -p test_combined_maintenance.py -v
+          python3 -m unittest discover -s .github/tests -p test_sideinstaller_shortcuts.py -v
+          python3 -m unittest discover -s .github/tests -p test_sideinstaller_intents.py -v
+      - name: Test SideInstaller Rust core and iOS simulator
+        script: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+          export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+          export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+          mkdir -p "$RUNNER_TEMP"
+          cd "$GITHUB_WORKSPACE/SideInstaller-build"
+          python3 scripts/check_translations.py
+          LOCKED=1 bash scripts/test-rust.sh
+          cargo clippy --manifest-path rust-core/Cargo.toml --locked --all-targets -- -D warnings
+          cargo test --manifest-path bootstrap/Cargo.toml --locked
+          cargo clippy --manifest-path bootstrap/Cargo.toml --locked --all-targets -- -D warnings
+          simulator_checkout="$(mktemp -d "$RUNNER_TEMP/sideinstaller-simulator.XXXXXX")"
+          git worktree add --detach "$simulator_checkout" HEAD
+          trap 'git worktree remove --force "$simulator_checkout"' EXIT
+          bash "$simulator_checkout/scripts/check-ios.sh"
+      - name: Archive SideStore with the reviewed login patch
+        script: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+          export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+          export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+          mkdir -p "$RUNNER_TEMP"
+          cd "$GITHUB_WORKSPACE"
+          VERSION="$(python3 scripts/ci/workflow.py get-marketing-version)"
+          SHORT_COMMIT="$(python3 scripts/ci/workflow.py commit-id)"
+          NORMALIZED="$(python3 scripts/ci/workflow.py compute-normalized "$VERSION" "$GITHUB_RUN_NUMBER" "$SHORT_COMMIT")"
+          python3 scripts/ci/workflow.py set-marketing-version "$NORMALIZED"
           set -o pipefail
-          make build fakesign ipa 2>&1 | tee codemagic-build.log | xcbeautify --renderer github-actions
-      - name: Verify the IPA artifact
+          make build fakesign ipa 2>&1 | tee "$RUNNER_TEMP/sidestore-build.log" | xcbeautify
+          unzip -tq SideStore.ipa
+      - name: Build SideInstaller and the separate Minis bootstrap
         script: |
           set -euo pipefail
-          test -s SideStore.ipa
-          unzip -t SideStore.ipa
+          export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+          export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+          export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+          mkdir -p "$RUNNER_TEMP"
+          cd SideInstaller-build
+          VERSION=2.7.1 BUILD_NUMBER="$TRIPLE_BUILD" bash scripts/build-ipa.sh
+          unzip -tq build/SideInstaller.ipa
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-siboot"
+          cargo build --manifest-path bootstrap/Cargo.toml --locked --release --target aarch64-unknown-linux-musl
+          transport="$RUNNER_TEMP/sideinstaller-transport"
+          mkdir -p "$transport/CertificateReuseBuild"
+          unzip -q build/SideInstaller.ipa -d "$transport"
+          cp "$CARGO_TARGET_DIR/aarch64-unknown-linux-musl/release/siboot" "$transport/CertificateReuseBuild/siboot-aarch64"
+          file "$transport/CertificateReuseBuild/siboot-aarch64"
+          git rev-parse HEAD > "$transport/CertificateReuseBuild/source-commit.txt"
+          cp bootstrap/Cargo.lock "$transport/CertificateReuseBuild/bootstrap-Cargo.lock"
+          (cd "$transport" && shasum -a 256 CertificateReuseBuild/siboot-aarch64 > CertificateReuseBuild/SHA256SUMS)
+          (cd "$transport" && zip -q -r "$CM_BUILD_DIR/SideInstaller-transport.ipa" Payload CertificateReuseBuild)
+          unzip -tq "$CM_BUILD_DIR/SideInstaller-transport.ipa"
+      - name: Archive LiveContainer and embed both applications
+        script: |
+          set -euo pipefail
+          export GIT_TERMINAL_PROMPT=0 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1
+          if [[ -f "$HOME/.cargo/env" ]]; then source "$HOME/.cargo/env"; fi
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+          export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+          export GITHUB_OUTPUT="$RUNNER_TEMP/output" GITHUB_ENV="$RUNNER_TEMP/env"
+          mkdir -p "$RUNNER_TEMP"
+          cd "$GITHUB_WORKSPACE/LiveContainer-build"
+          if [[ -f .github/prepare_dependencies.sh ]]; then sh .github/prepare_dependencies.sh; fi
+          python3 .github/configure_combined_build.py --build-number "$TRIPLE_BUILD" --package-revision "codemagic-$CM_BUILD_ID"
+          xcodebuild archive -archivePath archive -scheme LiveContainer -project LiveContainer.xcodeproj -sdk iphoneos -arch arm64 -configuration Release 2>&1 | tee ../lc.log | xcbeautify
+          export scheme=LiveContainer archive_path=archive LC_PACKAGE_ONLY=0
+          # Local finalization binds the distribution endpoints before verify_triple.
+          export LC_COMBINED_UPDATE_URL="https://distribution.invalid/triple/LiveContainer-triple-local.zip"
+          export SIDESTORE_IPA_PATH="$CM_BUILD_DIR/SideStore.ipa"
+          export SIDEINSTALLER_IPA_PATH="$CM_BUILD_DIR/SideInstaller-build/build/SideInstaller.ipa"
+          export SIDEINSTALLER_LICENSE_PATH="$CM_BUILD_DIR/SideInstaller-build/LICENSE.md"
+          sh .github/build_github.sh
+      - name: Record input checksums for local distribution
+        script: |
+          set -euo pipefail
+          export GITHUB_WORKSPACE="$CM_BUILD_DIR" RUNNER_TEMP="$CM_BUILD_DIR/native-ci"
+          export GITHUB_RUN_NUMBER="${TRIPLE_BUILD##*.}"
+          mkdir -p "$RUNNER_TEMP/delivery"
+          bundle="$RUNNER_TEMP/delivery"
+          cp "$GITHUB_WORKSPACE/LiveContainer-build/LiveContainer+SideStore+SideInstaller.ipa" "$bundle/"
+          cp "$GITHUB_WORKSPACE/SideStore.ipa" "$bundle/"
+          cp "$GITHUB_WORKSPACE/SideInstaller-transport.ipa" "$bundle/"
+          cp "$GITHUB_WORKSPACE/SideInstaller-build/build/strip-release.json" "$bundle/"
+          unzip -tq "$bundle/LiveContainer+SideStore+SideInstaller.ipa"
+          unzip -tq "$bundle/SideStore.ipa"
+          unzip -tq "$bundle/SideInstaller-transport.ipa"
+          cd "$bundle"
+          printf '%s\n' "$CM_BUILD_ID" "$CM_COMMIT" "$LC_REF" "$SI_REF" "$TRIPLE_BUILD" > revisions.txt
+          xcodebuild -version >> revisions.txt
+          shasum -a 256 ./*.ipa strip-release.json revisions.txt > SHA256SUMS
+          zip -0 -q ../Triple-inputs.zip ./*
     artifacts:
-      - SideStore.ipa
-      - codemagic-build.log
+      - Triple-inputs.zip

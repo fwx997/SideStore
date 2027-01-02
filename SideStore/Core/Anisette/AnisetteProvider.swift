@@ -9,11 +9,29 @@
 import Foundation
 import SideSign
 
+// Screen the generated sign-in data before selecting a route. Only Apple's normal
+// init response can validate the account. Never replay a password or a 2FA code.
+enum SignInPreflight {
+    static func validate(_ data: ALTAnisetteData) throws {
+        let fields = [data.machineID, data.oneTimePassword, data.localUserID, data.routingInfo,
+                      data.deviceID, data.serialNumber, data.clientInfo, data.clientTime, data.locale, data.timeZone]
+        let invalid = fields.contains { value in
+            value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                value.rangeOfCharacter(from: .controlCharacters) != nil
+        }
+        guard !invalid, data.serialNumber.trimmingCharacters(in: .whitespaces) != "0" else {
+            throw DeveloperPortalError.invalidAnisetteData(cause: "Invalid sign-in metadata")
+        }
+    }
+}
+
 enum AnisetteProvider {
     static func fetch(handler: AnisetteServerHandler? = nil) async throws -> ALTAnisetteData {
         if UserDefaults.standard.useOnDeviceAnisette {
             debugLog("[AnisetteProvider] Fetching anisette via On-Device Anisette (ODA)...")
-            return try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+            let local = try await OnDeviceAnisetteManager.shared.fetchAnisetteData()
+            if AnisetteSignIn.current != nil { try SignInPreflight.validate(local) }
+            return local
         } else {
             debugLog("[AnisetteProvider] Fetching anisette via remote server...")
             return try await fetchRemote(handler: handler)
@@ -56,6 +74,7 @@ enum AnisetteProvider {
                 )
                 try Task.checkCancellation()
                 guard rotation.current(route) else { throw CancellationError() }
+                if interactive { try SignInPreflight.validate(data) }
                 rotation.fetched(route)
                 AnisetteReceipt.current?.route = route
                 if let blob { await registration.accept(blob) }

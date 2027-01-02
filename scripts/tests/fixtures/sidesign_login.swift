@@ -43,6 +43,9 @@ func verify(_ config: SideSignHeaders, app: String?, bundle: String?, agent: Str
         precondition(params["o"] as? String == operation)
         let cpd = params["cpd"] as! [String: String]
         precondition(cpd["capp"] == app && cpd["svct"] == "fixture")
+        for name in ["X-Apple-Client-App-Name", "X-Apple-I-Client-Bundle-Id"] {
+            precondition(cpd[name] == request.value(forHTTPHeaderField: name))
+        }
         precondition(cpd["X-Apple-I-SRL-NO"] == request.value(forHTTPHeaderField: "X-Apple-I-SRL-NO"))
     }
 }
@@ -87,3 +90,18 @@ precondition(changed.blob == nil && changed.serial == "custom")
 let replaced = SignInRegistration(profile: current, stored: Data([42]), stamp: stamp, interactive: true, configured: "")
 precondition(replaced.blob == nil && replaced.serial == updated.serial)
 #endif
+struct ALTAnisetteData {
+    var machineID = "field", oneTimePassword = "field", localUserID = "field", routingInfo = "field"
+    var deviceID = "field", serialNumber = "serial", clientInfo = "field", clientTime = "field"
+    var locale = "field", timeZone = "field"
+}
+enum DeveloperPortalError: Error { case invalidAnisetteData(cause: String) }
+// PREFLIGHT
+try SignInPreflight.validate(ALTAnisetteData())
+for invalid in [ALTAnisetteData(machineID: "  "), ALTAnisetteData(serialNumber: "0"),
+                ALTAnisetteData(clientInfo: "bad\r\nvalue"), ALTAnisetteData(localUserID: "")] {
+    do {
+        try SignInPreflight.validate(invalid)
+        fatalError("invalid sign-in data was accepted")
+    } catch DeveloperPortalError.invalidAnisetteData { }
+}

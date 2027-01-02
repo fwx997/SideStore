@@ -2,20 +2,18 @@ diff --git a/Sources/Constants.swift b/Sources/Constants.swift
 index 53d30706bb1bec83d9394d94c121d488c66479b0..d7d59d885348e53263b7e3bb05a35867da80cd43 100644
 --- a/Sources/Constants.swift
 +++ b/Sources/Constants.swift
-@@ -16,6 +16,8 @@ public enum Constants {
-         public static let headerVersion  = "1.0.1"
+@@ -17,4 +17,6 @@
          public static let authApp        = "com.apple.gs.xcode.auth"
          public static let userAgent      = "AuthKit/1 (Macintosh; OS X 26.6) (com.apple.dt.Xcode/26.0)"
 +        public static let clientBundleID = "com.SideStore.SideStore"
 +        public static let clientAppName  = "SideStore"
      }
  
-     // https://idmsa.apple.com/appleauth/auth/devices
 diff --git a/Sources/DeveloperPortal/Authentication.swift b/Sources/DeveloperPortal/Authentication.swift
-index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..249a64385588b87161eda61186365abcde176cd6 100644
+index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..4304877a9cef6fff2e277ccad1f8e19e292c6bcb 100644
 --- a/Sources/DeveloperPortal/Authentication.swift
 +++ b/Sources/DeveloperPortal/Authentication.swift
-@@ -303,11 +303,16 @@
+@@ -303,11 +303,19 @@
      }
  
 -    func sendAuthenticationRequest(parameters requestParameters: [String: any Sendable], anisetteData: AnisetteData) async throws -> [String: any Sendable] {
@@ -25,8 +23,11 @@ index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..249a64385588b87161eda61186365abc
  
 -        let parameters: [String: any Sendable] = [
 +        var fields: [String: Any] = requestParameters
-+        if var cpd = fields["cpd"] as? [String: Any], !h.grandSlam.clientAppName.isEmpty {
-+            cpd["capp"] = h.grandSlam.clientAppName
++        let application = h.grandSlam.applicationHeaders
++        if var cpd = fields["cpd"] as? [String: Any] {
++            cpd["capp"] = application["X-Apple-Client-App-Name"]
++            cpd["X-Apple-Client-App-Name"] = application["X-Apple-Client-App-Name"]
++            cpd["X-Apple-I-Client-Bundle-Id"] = application["X-Apple-I-Client-Bundle-Id"]
 +            fields["cpd"] = cpd
 +        }
 +        let parameters: [String: Any] = [
@@ -35,26 +36,21 @@ index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..249a64385588b87161eda61186365abc
 +            "Request": fields
          ]
  
-@@ -318,5 +323,5 @@
+@@ -318,5 +326,5 @@
          request.httpBody = plistData
  
 -        let headers: [String: String] = [
 +        var headers: [String: String] = [
              "Content-Type": "text/x-xml-plist",
              "X-MMe-Client-Info": anisetteData.clientInfo,
-@@ -325,5 +330,20 @@
+@@ -325,5 +333,15 @@
              "Connection": "close"
          ]
 +        headers["X-Apple-I-SRL-NO"] = anisetteData.serialNumber
 +        if !h.grandSlam.authApp.isEmpty {
 +            headers["X-Apple-App-Info"] = h.grandSlam.authApp
 +        }
-+        if !h.grandSlam.clientBundleID.isEmpty {
-+            headers["X-Apple-I-Client-Bundle-Id"] = h.grandSlam.clientBundleID
-+        }
-+        if !h.grandSlam.clientAppName.isEmpty {
-+            headers["X-Apple-Client-App-Name"] = h.grandSlam.clientAppName
-+        }
++        headers.merge(application) { _, value in value }
          headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
 +        return request
 +    }
@@ -63,19 +59,31 @@ index 0b8e0f2eef0a4cb81c8c4c059dd92d7f5c7027ce..249a64385588b87161eda61186365abc
 +        let request = try makeAuthenticationRequest(parameters: requestParameters, anisetteData: anisetteData)
  
          if let allHeaders = request.allHTTPHeaderFields {
+@@ -901,5 +919,5 @@
+         let a = context.anisetteData
+         let h = customHeaders
+-        let headers: [String: String] = [
++        var headers: [String: String] = [
+             "Accept": "application/x-buddyml",
+             "Accept-Language": "en-us",
+@@ -921,4 +939,5 @@
+             "Connection": "close"
+         ]
++        headers.merge(h.grandSlam.applicationHeaders) { _, value in value }
+         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
+         return request
 diff --git a/Sources/SideSignHeaders.swift b/Sources/SideSignHeaders.swift
-index e4ae15241774fd4dfc3e3c36fbd03af541aec36e..c1dea813c20f1ee313cbf396c113976491c42cd2 100644
+index e4ae15241774fd4dfc3e3c36fbd03af541aec36e..e4b354c56edaa1e22bd71308a1c543763f2cb123 100644
 --- a/Sources/SideSignHeaders.swift
 +++ b/Sources/SideSignHeaders.swift
-@@ -28,17 +28,37 @@ public struct SideSignHeaders: Codable, Sendable, Equatable {
-         public var headerVersion: String
+@@ -29,4 +29,6 @@
          public var authApp: String
          public var userAgent: String
 +        public var clientBundleID: String
 +        public var clientAppName: String
  
          public init(
-             service: String = Constants.GrandSlam.service,
+@@ -34,5 +36,7 @@
              headerVersion: String = Constants.GrandSlam.headerVersion,
              authApp: String = Constants.GrandSlam.authApp,
 -            userAgent: String = Constants.GrandSlam.userAgent
@@ -84,11 +92,19 @@ index e4ae15241774fd4dfc3e3c36fbd03af541aec36e..c1dea813c20f1ee313cbf396c1139764
 +            clientAppName: String = Constants.GrandSlam.clientAppName
          ) {
              self.service = service
-             self.headerVersion = headerVersion
+@@ -40,4 +44,28 @@
              self.authApp = authApp
              self.userAgent = userAgent
 +            self.clientBundleID = clientBundleID
 +            self.clientAppName = clientAppName
++        }
++
++        // A single profile supplies the HTTP headers, client dictionary and 2FA requests.
++        var applicationHeaders: [String: String] {
++            var fields: [String: String] = [:]
++            if !clientAppName.isEmpty { fields["X-Apple-Client-App-Name"] = clientAppName }
++            if !clientBundleID.isEmpty { fields["X-Apple-I-Client-Bundle-Id"] = clientBundleID }
++            return fields
 +        }
 +
 +        private enum CodingKeys: String, CodingKey {
@@ -105,6 +121,5 @@ index e4ae15241774fd4dfc3e3c36fbd03af541aec36e..c1dea813c20f1ee313cbf396c1139764
 +            self.clientAppName = try container.decodeIfPresent(String.self, forKey: .clientAppName) ?? Constants.GrandSlam.clientAppName
          }
      }
- 
 --
-Based on SideStore/SideSign#15 963bb456 with matched app and registration metadata for the personal build.
+SideStore/SideSign #15 and #17. Keep the configured SideStore profile consistent across sign-in and 2FA.
