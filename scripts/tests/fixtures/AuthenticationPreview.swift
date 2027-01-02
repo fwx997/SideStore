@@ -1,6 +1,14 @@
 import UIKit
 import SideSign
 
+// The login screen has no companion toolbar; keep unused extension branches
+// type-checked without bringing the unrelated app-switching host into this fixture.
+final class SSCompanionToolbarView: UIView {
+    func showActivityIndicator(_ indicator: UIActivityIndicatorView?) {
+        preconditionFailure("The authentication preview must not mount a companion toolbar")
+    }
+}
+
 func debugLog(_ value: String) {}
 extension UIColor {
     static var altPrimary: UIColor { UIColor(named: "Primary")! }
