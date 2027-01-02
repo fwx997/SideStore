@@ -43,6 +43,7 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
     var window: UIWindow?
     private var completions: [(Result<(ALTAccount, ALTAppleAPISession), Error>) -> Void] = []
     private var cancelled = 0
+    private var hasStarted = false
     private let output = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
 
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
@@ -54,9 +55,13 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
         window.rootViewController = presenter
         window.makeKeyAndVisible()
         self.window = window
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        guard !hasStarted, let presenter = window?.rootViewController else { return }
+        hasStarted = true
         Task { @MainActor in
             do {
-                try await pause(0.5)
                 try await exercise(presenter)
                 try write(["passed": true, "captures": 5, "duplicateSubmissions": false,
                            "lateCallbackIgnored": true, "cancelled": cancelled], name: "result.json")
@@ -73,13 +78,18 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
         navigation.isModalInPresentation = true
         navigation.view.tintColor = .altInvertedPrimary
         navigation.setViewControllers([auth], animated: false)
+        auth.loadViewIfNeeded()
         auth.authenticationHandler = { [weak self] _, _, completion in self?.completions.append(completion) }
         auth.completionHandler = { [weak self] result in
             precondition(result == nil, "A late success must not complete the new attempt")
             self?.cancelled += 1
         }
-        presenter.present(navigation, animated: true)
-        try await pause(0.7)
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            presenter.present(navigation, animated: true) { continuation.resume() }
+        }
+        navigation.view.layoutIfNeeded()
+        precondition(navigation.topViewController === auth && auth.view.window === window,
+                     "The production login must be mounted before inspecting its outlets")
         let email = auth.value(forKey: "appleIDTextField") as! UITextField
         let password = auth.value(forKey: "passwordTextField") as! UITextField
         let button = auth.value(forKey: "signInButton") as! UIButton
