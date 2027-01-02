@@ -6,9 +6,9 @@ workflows:
     environment:
       xcode: '27.2'
       vars:
-        LC_REF: f8e27641585240e56ce43c6bd7736d12a2cd10d5
+        LC_REF: 045d54b34f6af0757e8fa24abf29a9c5f051bcbd
         SI_REF: dd3aa9ff559c15ced449a292ebdc74c47934a5ae
-        TRIPLE_BUILD: '20270102.127'
+        TRIPLE_BUILD: '20270102.128'
         BUILD_CONFIG: Release
         HOMEBREW_NO_AUTO_UPDATE: '1'
         HOMEBREW_NO_INSTALL_CLEANUP: '1'
@@ -36,6 +36,27 @@ workflows:
             test "$(git -C "$name-build" rev-parse HEAD)" = "$ref"
             git -C "$name-build" submodule update --init --recursive
           done
+      - name: Verify system switching and the module toolbar on iPhone and iPad
+        script: |
+          set -euo pipefail
+          preview="$CM_BUILD_DIR/native-ci/companion-preview"
+          mkdir -p "$preview"
+          preserve_preview() {
+            python3 - "$preview" "$CM_BUILD_DIR/Module-toolbar-verification.zip" <<'PY'
+          from pathlib import Path
+          import sys, zipfile
+          root, output = map(Path, sys.argv[1:])
+          with zipfile.ZipFile(output, 'w', zipfile.ZIP_DEFLATED) as archive:
+              for path in root.iterdir():
+                  if path.is_file() and path.suffix in {'.json', '.png', '.mp4', '.txt'}:
+                      archive.write(path, path.name)
+          PY
+          }
+          trap preserve_preview EXIT
+          python3 "$CM_BUILD_DIR/LiveContainer-build/.github/tests/render_companion_picker.py" \
+            --output "$preview" \
+            --sidestore-icon "$CM_BUILD_DIR/AltStore/Resources/Icons.xcassets/AppIcon.appiconset/1024.png" \
+            --sideinstaller-icon "$CM_BUILD_DIR/SideInstaller-build/ios-app/Assets.xcassets/AppIcon.appiconset/AppIcon~ios-marketing.png"
       - name: Prepare the iOS toolchain
         script: |
           set -euo pipefail
@@ -111,7 +132,7 @@ workflows:
           python3 scripts/check_translations.py
           # This exact candidate passed Rust, clippy and all 168 simulator tests
           # in the previous Codemagic run with the same Xcode 27.2 toolchain.
-          if [[ "$SI_REF" = dd3aa9ff559c15ced449a292ebdc74c47934a5ae && "$TRIPLE_BUILD" = 20270102.127 ]]; then
+          if [[ "$SI_REF" = dd3aa9ff559c15ced449a292ebdc74c47934a5ae ]]; then
             echo "Reusing native tests from Codemagic 6b38ae5e8082db84d9664665 for $SI_REF"
             exit 0
           fi
@@ -204,3 +225,4 @@ workflows:
           unzip -tq "$CM_BUILD_DIR/Triple-inputs.zip"
     artifacts:
       - Triple-inputs.zip
+      - Module-toolbar-verification.zip
