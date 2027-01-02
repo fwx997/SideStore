@@ -144,7 +144,7 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
         let barButton = auth.navigationItem.leftBarButtonItem!
         auth.perform(barButton.action!, with: barButton)
         completions[1](.success((ALTAccount(), ALTAppleAPISession())))
-        try await pause(0.6)
+        try await waitForDismissal(navigation)
         precondition(cancelled == 1 && !button.isIndicatingActivity)
         precondition(navigation.presentingViewController == nil)
         let cancelledText = progress.text
@@ -222,6 +222,15 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
         let data = renderer.pngData { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         try data.write(to: output.appendingPathComponent("\(name).png"))
+    }
+
+    private func waitForDismissal(_ navigation: UINavigationController) async throws {
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        while navigation.presentingViewController != nil && ProcessInfo.processInfo.systemUptime < deadline {
+            try await pause(0.05)
+        }
+        precondition(navigation.presentingViewController == nil,
+                     "A cancelled login must finish its native dismissal")
     }
 
     private func descendants(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(descendants) }
