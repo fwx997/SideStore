@@ -48,7 +48,7 @@ workflows:
             source "$HOME/.cargo/env"
           fi
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim aarch64-unknown-linux-musl
-          rustup component add clippy
+          rustup component add clippy && rustup toolchain install 1.100.1 --profile minimal --target aarch64-unknown-linux-musl
       - name: Test LiveContainer maintenance, refresh, and shortcuts
         script: |
           set -euo pipefail
@@ -113,7 +113,7 @@ workflows:
           VERSION=2.7.1 BUILD_NUMBER="$TRIPLE_BUILD" bash scripts/build-ipa.sh
           unzip -tq build/SideInstaller.ipa
           export CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-siboot"
-          cargo build --manifest-path bootstrap/Cargo.toml --locked --release --target aarch64-unknown-linux-musl
+          python3 -m venv "$RUNNER_TEMP/siboot-cross" && "$RUNNER_TEMP/siboot-cross/bin/pip" install --disable-pip-version-check 'cargo-zigbuild==0.24.1' 'ziglang==0.13.0' && export PATH="$RUNNER_TEMP/siboot-cross/bin:$PATH" CARGO_TARGET_DIR="$RUNNER_TEMP/cargo-siboot" RUSTFLAGS="-C target-feature=+crt-static -C relocation-model=static" && cargo +1.100.1 zigbuild --manifest-path bootstrap/Cargo.toml --locked --release --target aarch64-unknown-linux-musl
           transport="$RUNNER_TEMP/sideinstaller-transport"
           mkdir -p "$transport/CertificateReuseBuild"
           unzip -q build/SideInstaller.ipa -d "$transport"
