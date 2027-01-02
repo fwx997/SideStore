@@ -6,7 +6,7 @@ workflows:
     environment:
       xcode: '27.2'
       vars:
-        LC_REF: 045d54b34f6af0757e8fa24abf29a9c5f051bcbd
+        LC_REF: 6c811aa64e198fc2dad4f400ae4509548d12b0a7
         SI_REF: dd3aa9ff559c15ced449a292ebdc74c47934a5ae
         TRIPLE_BUILD: '20270102.128'
         BUILD_CONFIG: Release
