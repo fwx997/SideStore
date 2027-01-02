@@ -192,7 +192,7 @@ extension AuthenticationViewController {
     }
 }
 
-private final class AuthenticationProgressView: UITextView {
+private final class AuthenticationProgressView: UITextView, UITextViewDelegate {
     private var timer: Task<Void, Never>?
     private var started = 0.0
     private var records: [(time: TimeInterval, message: String)] = []
@@ -203,6 +203,11 @@ private final class AuthenticationProgressView: UITextView {
         translatesAutoresizingMaskIntoConstraints = false
         isEditable = false
         isSelectable = true
+        isScrollEnabled = true
+        alwaysBounceVertical = true
+        showsVerticalScrollIndicator = true
+        indicatorStyle = .white
+        delegate = self
         backgroundColor = UIColor.white.withAlphaComponent(0.08)
         textColor = UIColor.white.withAlphaComponent(0.9)
         font = UIFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
@@ -220,7 +225,7 @@ private final class AuthenticationProgressView: UITextView {
         records.removeAll()
         stage = nil
         started = ProcessInfo.processInfo.systemUptime
-        append("准备登录")
+        append("准备登录", resetPosition: true)
         timer = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 do { try await Task.sleep(nanoseconds: 1_000_000_000) }
@@ -247,13 +252,26 @@ private final class AuthenticationProgressView: UITextView {
         UIAccessibility.post(notification: .announcement, argument: Self.message(for: next))
     }
 
-    private func append(_ message: String) {
-        records.append((ProcessInfo.processInfo.systemUptime, message))
-        if records.count > 12 { records.removeFirst() }
-        render()
+    func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+        if !decelerate { render() }
     }
 
-    private func render() {
+    func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { render() }
+
+    private var maximumVerticalOffset: CGFloat {
+        max(-adjustedContentInset.top, contentSize.height - bounds.height + adjustedContentInset.bottom)
+    }
+
+    private func append(_ message: String, resetPosition: Bool = false) {
+        records.append((ProcessInfo.processInfo.systemUptime, message))
+        render(resetPosition: resetPosition)
+    }
+
+    private func render(resetPosition: Bool = false) {
+        guard resetPosition || (!isTracking && !isDragging && !isDecelerating) else { return }
+        let previousOffset = contentOffset
+        let previousSelection = selectedRange
+        let followsLatest = resetPosition || maximumVerticalOffset - previousOffset.y <= 1
         let now = ProcessInfo.processInfo.systemUptime
         let lines = records.enumerated().map { index, record in
             let elapsed = max(0, Int(record.time - started))
@@ -263,7 +281,12 @@ private final class AuthenticationProgressView: UITextView {
             return "\(timestamp)  \(record.message)\(wait)"
         }
         text = lines.joined(separator: "\n")
-        scrollRangeToVisible(NSRange(location: (text as NSString).length, length: 0))
+        if !resetPosition && previousSelection.location != NSNotFound && NSMaxRange(previousSelection) <= (text as NSString).length {
+            selectedRange = previousSelection
+        }
+        layoutIfNeeded()
+        let target = followsLatest ? CGPoint(x: 0, y: maximumVerticalOffset) : previousOffset
+        setContentOffset(target, animated: false)
     }
 
     private static func message(for stage: AuthenticationProgress.Stage) -> String {

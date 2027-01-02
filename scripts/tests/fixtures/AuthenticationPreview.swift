@@ -63,8 +63,10 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
         Task { @MainActor in
             do {
                 try await exercise(presenter)
-                try write(["passed": true, "captures": 5, "duplicateSubmissions": false,
-                           "lateCallbackIgnored": true, "cancelled": cancelled], name: "result.json")
+                try write(["passed": true, "captures": 6, "duplicateSubmissions": false,
+                           "lateCallbackIgnored": true, "cancelled": cancelled,
+                           "historyScrollable": true, "historyPreserved": true,
+                           "updatesKeepScrolledPosition": true, "autoFollowResumesAtBottom": true], name: "result.json")
             } catch {
                 try? write(["passed": false, "error": String(describing: error)], name: "result.json")
             }
@@ -112,8 +114,7 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
         precondition(progress.text.contains("等待 ") && progress.text.contains("改用远程认证"))
         precondition(!progress.text.contains("preview@") && !progress.text.contains("offline-fixture"))
         try capture(auth, name: "remote-progress")
-        auth.updateLoginProgress(.contactingApple)
-        auth.updateLoginProgress(.checkingPassword)
+        try await exerciseHistory(auth, progress: progress)
         auth.updateLoginProgress(.waitingForVerificationCode)
         try await pause(0.2)
         precondition(progress.text.contains("等待输入验证码"))
@@ -135,6 +136,7 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
         try capture(auth, name: "footer")
         auth.perform(NSSelectorFromString("authenticate"))
         precondition(completions.count == 2)
+        precondition(!progress.text.contains("线路 16"), "A new attempt starts its own history")
         oldCompletion(.success((ALTAccount(), ALTAppleAPISession())))
         try await pause(0.2)
         precondition(button.isIndicatingActivity && cancelled == 0)
@@ -148,6 +150,40 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
         let cancelledText = progress.text
         try await pause(1.1)
         precondition(progress.text == cancelledText, "A dismissed login must not keep its timer alive")
+    }
+
+    private func exerciseHistory(_ auth: AuthenticationViewController, progress: UITextView) async throws {
+        for route in 2...16 { auth.updateLoginProgress(.preparingRemoteData(route)) }
+        try await pause(0.2)
+        precondition(progress.isScrollEnabled && progress.panGestureRecognizer.isEnabled)
+        precondition(progress.contentSize.height > progress.bounds.height + 100)
+        precondition(progress.text.contains("准备登录") && progress.text.contains("线路 16"),
+                     "Keep the complete current attempt beyond twelve stages")
+        progress.setContentOffset(CGPoint(x: 0, y: -progress.adjustedContentInset.top), animated: false)
+        progress.selectedRange = NSRange(location: 0, length: 5)
+        let position = progress.contentOffset.y
+        let selected = progress.selectedRange
+        let beforeTick = progress.text
+        try await pause(1.2)
+        precondition(progress.text != beforeTick, "The elapsed timer must still update while reading history")
+        precondition(abs(progress.contentOffset.y - position) <= 1 && progress.selectedRange == selected,
+                     "Timer updates must preserve the history position and selection")
+        auth.updateLoginProgress(.contactingApple)
+        try await pause(0.2)
+        precondition(abs(progress.contentOffset.y - position) <= 1,
+                     "New stages must not pull a history reader to the bottom")
+        progress.selectedRange = NSRange(location: 0, length: 0)
+        progress.flashScrollIndicators()
+        try capture(auth, name: "history")
+        let bottom = max(-progress.adjustedContentInset.top,
+                         progress.contentSize.height - progress.bounds.height + progress.adjustedContentInset.bottom)
+        progress.setContentOffset(CGPoint(x: 0, y: bottom), animated: false)
+        auth.updateLoginProgress(.checkingPassword)
+        try await pause(0.2)
+        let updatedBottom = max(-progress.adjustedContentInset.top,
+                                progress.contentSize.height - progress.bounds.height + progress.adjustedContentInset.bottom)
+        precondition(abs(progress.contentOffset.y - updatedBottom) <= 1,
+                     "Returning to the bottom must resume following new stages")
     }
 
     private func capture(_ auth: AuthenticationViewController, name: String) throws {
@@ -177,6 +213,8 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
             "footer": NSCoder.string(for: footerFrame), "footerInset": safe.maxY - footerFrame.maxY,
             "footerFits": body.bounds.height + 2 >= needed, "progress": NSCoder.string(for: progressFrame),
             "progressText": progress.text ?? "", "scrollSize": NSCoder.string(for: scroll.contentSize),
+            "progressScrollable": progress.isScrollEnabled, "progressOffsetY": progress.contentOffset.y,
+            "progressContentHeight": progress.contentSize.height,
             "contentAmbiguous": scroll.subviews.contains { $0.hasAmbiguousLayout },
             "style": window.traitCollection.userInterfaceStyle == .dark ? "dark" : "light",
         ]
