@@ -163,10 +163,10 @@ extension UserDefaults { var menuAnisetteList: String { "https://offline.invalid
             precondition(progressFrame.minY >= safe.minY - 1 && progressFrame.maxY <= safe.maxY + 1)
         }
         let details: [String: Any] = [
-            "window": NSStringFromCGRect(window.bounds), "safe": NSStringFromCGRect(safe),
-            "footer": NSStringFromCGRect(footerFrame), "footerInset": safe.maxY - footerFrame.maxY,
-            "footerFits": body.bounds.height + 2 >= needed, "progress": NSStringFromCGRect(progressFrame),
-            "progressText": progress.text ?? "", "scrollSize": NSStringFromCGSize(scroll.contentSize),
+            "window": NSCoder.string(for: window.bounds), "safe": NSCoder.string(for: safe),
+            "footer": NSCoder.string(for: footerFrame), "footerInset": safe.maxY - footerFrame.maxY,
+            "footerFits": body.bounds.height + 2 >= needed, "progress": NSCoder.string(for: progressFrame),
+            "progressText": progress.text ?? "", "scrollSize": NSCoder.string(for: scroll.contentSize),
             "contentAmbiguous": scroll.subviews.contains { $0.hasAmbiguousLayout },
             "style": window.traitCollection.userInterfaceStyle == .dark ? "dark" : "light",
         ]
