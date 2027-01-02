@@ -125,6 +125,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--simulator-tools", type=Path, required=True)
+    parser.add_argument("--families", choices=("iPhone", "iPad"), nargs="+", default=("iPhone", "iPad"))
     args = parser.parse_args()
     sys.path.insert(0, str(args.simulator_tools.parent))
     spec = importlib.util.spec_from_file_location("companion_simulators", args.simulator_tools)
@@ -132,9 +133,11 @@ def main():
     spec.loader.exec_module(helpers)
     args.output.mkdir(parents=True, exist_ok=True)
     app = build(args.output)
-    subprocess.run(["open", "-a", "Simulator"], check=False, timeout=30)
+    simulator = Path(command("xcode-select", "-p")) / "Applications/Simulator.app"
+    subprocess.run(["open", "-a", str(simulator)], check=True, timeout=30)
     for family, runtime, selected in helpers.simulator_models():
-        render(app, family, runtime, selected, args.output)
+        if family in args.families:
+            render(app, family, runtime, selected, args.output)
 
 
 if __name__ == "__main__":
